@@ -12,6 +12,7 @@ https://docs.djangoproject.com/en/2.0/ref/settings/
 
 import logging
 import os
+import tempfile
 import sentry_sdk
 from firebase_admin import initialize_app
 from dotenv import load_dotenv, find_dotenv
@@ -341,6 +342,18 @@ GOOGLE_MAPS_API_KEY = os.environ.get('GOOGLE_MAPS_API_KEY', '')
 GOOGLE_CREDENTIALS_FILE = os.environ.get('GOOGLE_CREDENTIALS_FILE', '')
 
 EXPO_APP = True
+
+# The default cache is Django's own: in memory, in each server process. The event page's answers from outside
+# services (the county, the elevation and the forecast) are kept apart from it, in files that all of the
+# server's processes and their background fetches share, so each answer is fetched once for the whole site.
+CACHES = {
+    'default': {'BACKEND': 'django.core.cache.backends.locmem.LocMemCache'},
+    'lookups': {
+        'BACKEND': 'django.core.cache.backends.filebased.FileBasedCache',
+        'LOCATION': os.environ.get('LOOKUP_CACHE_DIR', os.path.join(tempfile.gettempdir(), 'bamru_net_lookups')),
+        'OPTIONS': {'MAX_ENTRIES': 5000},
+    },
+}
 
 Q_CLUSTER = {
     'workers': 1,
