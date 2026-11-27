@@ -175,14 +175,29 @@ class Event(BaseModel):
                     self.finish_at = timezone.now()
         if self.location_address:  # TODO FIXME: temp workaround for 1.18.0 bug
             if not self.lat:
-                self.lat = '1'
+                self.lat = self.NO_POINT
             if not self.lon:
-                self.lon = '1'
+                self.lon = self.NO_POINT
         super(Event, self).save(*args, **kwargs)
         self.add_period(True)
 
     def __str__(self):
         return self.title
+
+    # What save() stores as the lat and lon of an event that has a street address and no point.
+    NO_POINT = '1'
+
+    @property
+    def point(self):
+        """The event's (lat, lon) in degrees, or None without both as numbers on the globe."""
+        if self.lat == self.lon == self.NO_POINT:
+            return None
+        try:
+            lat, lon = float(self.lat), float(self.lon)
+        except (TypeError, ValueError):
+            return None
+        # A comparison with nan is false, so nan is refused here too.
+        return (lat, lon) if abs(lat) <= 90 and abs(lon) <= 180 else None
 
     def add_period(self, only_if_empty=False):
         q = self.period_set.all().aggregate(models.Max('position'))
