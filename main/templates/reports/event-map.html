@@ -1,0 +1,246 @@
+{% extends 'base_generic.html' %}
+{% load static %}
+
+{% block title %}Event Map{% endblock title %}
+
+{% block css %}
+{{ block.super }}
+<link rel="stylesheet" href="{% static "css/charts.css" %}" />
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/maplibre-gl/5.24.0/maplibre-gl.min.css" integrity="sha384-uTttxo/aOKbdE5RlD/SPzSDoDmNvGlUYPjONi2MN/b7c9HPSvW07OIuyP7uL6jxK" crossorigin="anonymous" />
+{% include 'reports/activity_style.html' %}
+<style type="text/css">
+/* The site's own look (Bootstrap's, as on the Events page and the event form), but for the marks and their key,
+   which take the report charts' colours (css/charts.css), and the list, which is one of the reports' tables
+   (activity_style.html), in the site's font. Three sizes of words: the page's; the filters', Bootstrap's small controls; and hints,
+   Bootstrap's small grey text. */
+body { font-family: var(--font-family-sans-serif); }
+/* The reports' tables as on their own pages, where Bootstrap would set their headings to the left and their
+   lines further apart. */
+table { line-height: normal; }
+th { text-align: center; }
+/* The map is one chart: a fixed title, so the page never moves as the filters change; the map, with a note
+   of the events on it snug under it; and its filters with its key at their foot, in a column at the map's
+   right from a laptop's width (67.25rem, where the report charts' tiles go four across, css/charts.css), or
+   under the map on a narrower screen. The column is as wide as two types' boxes, beside the filters' names,
+   take. */
+.event-map { margin: 0.75rem 0 0; }
+.event-map-title, .event-map-heading { margin: 0; font-size: 1rem; font-weight: bold; line-height: 1.5; }
+.event-map-body { display: flex; flex-direction: column; gap: 1rem; margin-top: 0.4rem; }
+.event-map-main { flex: 1 1 auto; min-width: 0; }
+.event-map-plot { position: relative; height: min(70vh, 40rem); }
+.event-map-note { margin: 0.4rem 0 0; }
+.event-map-plot .maplibregl-map { font-family: inherit; }
+.event-map-fit svg { display: block; margin: auto; }   /* the frame drawn on the Zoom to fit button */
+.event-map-plot .event-map-none { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+  padding: 1rem; text-align: center; pointer-events: none; }
+.event-map [hidden] { display: none !important; }
+/* The key, under the filters: each kind of mark. Under the map, a column for each kind, its mark under its
+   name; in the column at the map's right, a row for each kind (keyHtml writes it so), its name in the
+   filters' column of names. Once events have areas, each kind's blurred mark shows beside or under its mark
+   at coordinates, under the names the On the map filter gives them (.event-map-key-areas). */
+.event-map-key { margin-top: 1rem; }
+.event-map-key-grid { display: grid; grid-auto-flow: column; grid-template: repeat(2, auto) / var(--event-map-name);
+  grid-auto-columns: max-content; align-items: center; justify-items: center; gap: 0.1rem 0.75rem; }
+.event-map-key-areas { grid-template-rows: repeat(3, auto); }
+.event-map-key-head { justify-self: start; }
+.event-map-swatch { display: inline-flex; }
+/* The filters, under their heading with the button that clears them, in three groups, from the simplest and
+   broadest to the most particular: the events, their location, the people; then the key. */
+.event-map-side { display: grid; align-content: start; column-gap: 1.25rem; font-size: 0.875rem; --event-map-name: 5.25rem; }
+.event-map-filters-head { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; margin-bottom: 0.5rem; }
+/* Each group under a grey bar, the site's (.subhead, as under its menu bar). */
+.event-map-subheading.subhead { margin: 0 0 0.5rem; padding: 0.25rem 0.5rem; font-size: 0.875rem; font-weight: bold; }
+.event-map-group + .event-map-group { margin-top: 1rem; }
+.event-map-controls { display: grid; gap: 0.5rem 1.25rem; }
+/* Each filter on one line: its name at the left, in a column of names as wide as the longest, and what it
+   sets beside it. */
+.event-map-controls .form-group { display: grid; grid-template-columns: var(--event-map-name) minmax(0, 1fr);
+  align-items: baseline; gap: 0.2rem 0.5rem; margin: 0; }
+.event-map-side label:not(.form-check-label) { margin: 0; }
+.event-map-controls .event-map-matches { grid-column: 2; }
+.event-map-controls .form-check-inline:last-child { margin-right: 0; }   /* none after the last box */
+/* A menu or box that is set: edged and tinted in the site's blue, Bootstrap's primary. */
+.event-map .form-control.event-map-set { border-color: #007bff; background-color: #e8f2ff; }
+/* Reset filters, once any filter is set, in the same blue; with no ring round it after a click. */
+#reset-filters:not(:disabled), #reset-filters:not(:disabled):hover, #reset-filters:not(:disabled):active {
+  border-color: #007bff; background-color: #e8f2ff; color: #212529; }
+#reset-filters:focus:not(:focus-visible) { box-shadow: none; }
+/* A type's dot, as its one-event marks are drawn, before its box and before each event's title in a popup: the report charts' colours, operations
+   orange and trainings blue, then community yellow and meetings aqua. The marks take their colours from these. */
+.event-map-dot { display: inline-block; flex: none; width: 10px; height: 10px; margin-right: 0.3rem; border-radius: 50%; background: var(--chart-muted); }
+.event-map-dot-operation { background: var(--chart-series-2); }
+.event-map-dot-training { background: var(--chart-series-1); }
+.event-map-dot-community { background: var(--chart-series-4); }
+.event-map-dot-meeting { background: var(--chart-series-3); }
+.event-map-place { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; }
+.event-map-between { display: contents; }   /* its From and To are filters like the others */
+/* Under the map on a tablet: the events' and the people's filters in two columns, each as wide as Include's
+   boxes beside its name need, so the names on the right line up, and each row's names level: the types
+   beside Years and Title (and From and To), and Include and Logged time beside Leaders and Attendees.
+   Location, with one filter, goes beside the key to the marks it names, the two at the foot; and the
+   types' and On the map's boxes go two to a row. */
+@media (47rem <= width < 67.25rem) {
+  .event-map-side { grid-template-columns: 1fr 1fr;
+    grid-template-areas: "head head" "events events" "people people" "location key"; }
+  .event-map-filters-head { grid-area: head; }
+  .event-map-events { grid-area: events; }
+  .event-map-location { grid-area: location; }
+  .event-map-people { grid-area: people; }
+  .event-map-key { grid-area: key; }
+  .event-map-events .event-map-controls, .event-map-people .event-map-controls {
+    grid-template-columns: 1fr 1fr; align-items: baseline; }
+  .event-map-events .form-group { grid-column: 2; }
+  .event-map-events .event-map-controls > :first-child { grid-column: 1; grid-row: span 2; }
+  .event-map-people .event-map-controls { grid-auto-flow: column; grid-template-rows: auto auto; }
+  .event-map-boxes { display: grid; grid-template-columns: repeat(2, max-content); }
+}
+/* At the map's right: the filters one to a row, as wide as the column, and the key a row for each kind. */
+@media (min-width: 67.25rem) {
+  .event-map-body { flex-direction: row; align-items: flex-start; gap: var(--chart-tile-gap); }
+  .event-map-side { flex: 0 0 21rem; }
+  .event-map-plot { height: min(80vh, 48rem); }
+  .event-map-key-grid { grid-auto-flow: row; grid-template: none / var(--event-map-name) max-content;
+    justify-items: start; gap: 0.1rem 0.5rem; }
+  .event-map-key-areas { grid-template: none / var(--event-map-name) max-content max-content; }
+  .event-map-key-head { justify-self: center; padding: 0 0.25rem; }
+  .event-map-swatch { justify-self: center; }
+}
+/* A popup scrolls under each mark's header, which stays at its top; the close button stays above both. */
+.event-map-popup .maplibregl-popup-content { padding: 0; font-size: 0.875rem; }
+.event-map-popup .maplibregl-popup-close-button { z-index: 2; }
+.event-map-popup .btn:focus:not(:focus-visible) { box-shadow: none; }   /* focused as it opens, not by a key */
+.event-map-pop { max-height: 18rem; overflow-y: auto; }
+.event-map-pop-head { position: sticky; top: 0; z-index: 1; display: flex; flex-wrap: wrap; align-items: baseline;
+  gap: 0.25rem 0.5rem; padding: 0.5rem 1.6rem 0.45rem 0.6rem; background: #ffffff; border-bottom: 1px solid #dee2e6; }
+.event-map-pop ul { margin: 0; padding: 0.45rem 0.6rem; list-style: none; }
+.event-map-pop li + li { margin-top: 0.4rem; padding-top: 0.4rem; border-top: 1px solid #dee2e6; }
+/* The list: what it holds, and whether it is every event picked or those in the map's view. */
+.event-list-head { margin: 0.75rem 0 0.5rem; }
+.event-list-controls { font-size: 0.875rem; }
+.event-list td { padding: 0.1rem 0.3rem; vertical-align: top; }
+.event-list td.event-list-date { white-space: nowrap; }
+.event-list td.event-list-location { overflow-wrap: anywhere; }   /* a link written into it breaks to fit */
+.event-list-more { margin-top: 0.5rem; }
+</style>
+{% endblock css %}
+
+{% block subheader %}
+<strong><a href="{% url 'reports_list' %}">Reports</a> &gt; Event Map</strong>
+{% endblock subheader %}
+
+{% block content %}
+<main role="main" class="container-fluid chart-page">
+<figure class="event-map" aria-labelledby="map-title">
+  <h2 class="event-map-title" id="map-title">Events by type and location</h2>
+  <div class="event-map-body">
+  <div class="event-map-main">
+  <div class="event-map-plot border">
+    <div id="map" style="position: absolute; inset: 0"></div>
+    {% if not basemap %}<div class="event-map-none text-muted">No base map (EVENT_MAP_TILES)</div>{% endif %}
+  </div>
+  <p class="event-map-note small text-muted" id="list-note"></p>
+  </div>
+  <section class="event-map-side" aria-labelledby="filters-heading">
+  <div class="event-map-filters-head">
+    <h3 class="event-map-heading" id="filters-heading">Filters</h3>
+    <button type="button" class="btn btn-outline-secondary btn-sm" id="reset-filters">Reset filters</button>
+  </div>
+  <div class="event-map-group event-map-events" role="group" aria-labelledby="events-heading">
+    <h4 class="event-map-subheading subhead" id="events-heading">Events</h4>
+    <div class="event-map-controls">
+      <div class="form-group"><div class="event-map-label" id="types-label">Types</div>
+        {# Each type's box has a dot before it in its marks' colour, so the types' key is the filter itself. #}
+        <div class="event-map-boxes" role="group" aria-labelledby="types-label" id="types">
+          {% for key, label, one in figures.types %}<div class="form-check form-check-inline"><span class="event-map-dot event-map-dot-{{ key }}" aria-hidden="true"></span><input class="form-check-input" type="checkbox" name="types" value="{{ key }}" id="type-{{ key }}" checked><label class="form-check-label" for="type-{{ key }}">{{ label }}</label></div>
+          {% endfor %}
+        </div>
+      </div>
+      <div class="form-group"><label for="years">Years</label>
+        <select class="form-control form-control-sm" id="years" autocomplete="off"></select>
+      </div>
+      <div class="event-map-between" id="between" hidden>
+        <div class="form-group"><label for="from">From</label><input type="date" class="form-control form-control-sm" id="from" autocomplete="off"></div>
+        <div class="form-group"><label for="to">To</label><input type="date" class="form-control form-control-sm" id="to" autocomplete="off"></div>
+      </div>
+      <div class="form-group"><label for="search">Title</label>
+        <input type="search" class="form-control form-control-sm" id="search" autocomplete="off" placeholder="e.g. rock skills">
+      </div>
+    </div>
+  </div>
+  <div class="event-map-group event-map-location" role="group" aria-labelledby="location-heading">
+    <h4 class="event-map-subheading subhead" id="location-heading">Location</h4>
+    <div class="event-map-controls">
+      <div class="form-group"><div class="event-map-label" id="where-label">On the map</div>
+        <div class="event-map-boxes" role="group" aria-labelledby="where-label">
+          <div class="form-check form-check-inline"><input class="form-check-input" type="checkbox" name="where" value="coordinates" id="where-coordinates" checked><label class="form-check-label" for="where-coordinates">Coordinates</label></div>
+          <div class="form-check form-check-inline"><input class="form-check-input" type="checkbox" name="where" value="area" id="where-area" checked><label class="form-check-label" for="where-area">Area only</label></div>
+          <div class="form-check form-check-inline"><input class="form-check-input" type="checkbox" name="where" value="none" id="where-none" checked><label class="form-check-label" for="where-none">No location</label></div>
+          <div class="form-check form-check-inline"><input class="form-check-input" type="checkbox" name="where" value="online" id="where-online" checked><label class="form-check-label" for="where-online">Virtual</label></div>
+        </div>
+      </div>
+      <div class="form-group" id="place-row" hidden><div class="event-map-label">Place</div>
+        <div class="event-map-place"><span id="place-text"></span><button type="button" class="btn btn-outline-secondary btn-sm" id="place-clear">Clear</button></div>
+      </div>
+    </div>
+  </div>
+  <div class="event-map-group event-map-people" role="group" aria-labelledby="people-heading">
+    <h4 class="event-map-subheading subhead" id="people-heading">People</h4>
+    <div class="event-map-controls">
+      <div class="form-group"><label for="leaders">Leaders</label>
+        <input type="search" class="form-control form-control-sm" id="leaders" autocomplete="off" placeholder="e.g. ann">
+      </div>
+      <div class="form-group"><label for="names">Attendees</label>
+        <input type="search" class="form-control form-control-sm" id="names" autocomplete="off" placeholder="e.g. ann bob" aria-describedby="matches">
+        <div class="event-map-matches small text-muted" id="matches" aria-live="polite"></div>
+      </div>
+      <div class="form-group" title="Whose names count under Attendees; and events with any of them on, by their logged time. Members are those on the roster now. An event with no one on it is under None"><div class="event-map-label" id="among-label">Include</div>
+        <div role="group" aria-labelledby="among-label">
+          <div class="form-check form-check-inline"><input class="form-check-input" type="checkbox" name="among" value="member" id="among-member" checked><label class="form-check-label" for="among-member">Members</label></div>
+          <div class="form-check form-check-inline"><input class="form-check-input" type="checkbox" name="among" value="alum" id="among-alum" checked><label class="form-check-label" for="among-alum">Alumni</label></div>
+          <div class="form-check form-check-inline"><input class="form-check-input" type="checkbox" name="among" value="guest" id="among-guest"><label class="form-check-label" for="among-guest">Guests</label></div>
+        </div>
+      </div>
+      <div class="form-group"><div class="event-map-label" id="time-label">Logged time</div>
+        <div role="group" aria-labelledby="time-label">
+          <div class="form-check form-check-inline"><input class="form-check-input" type="checkbox" name="time" value="logged" id="time-logged" checked><label class="form-check-label" for="time-logged">Some</label></div>
+          <div class="form-check form-check-inline"><input class="form-check-input" type="checkbox" name="time" value="ahc" id="time-ahc"><label class="form-check-label" for="time-ahc">AHC only</label></div>
+          <div class="form-check form-check-inline"><input class="form-check-input" type="checkbox" name="time" value="none" id="time-none"><label class="form-check-label" for="time-none">None</label></div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <section class="event-map-key" aria-labelledby="key-heading">
+    <h3 class="event-map-subheading subhead" id="key-heading">Key</h3>
+    <div class="event-map-key-grid text-muted" id="map-key"></div>
+  </section>
+  </section>
+  </div>
+</figure>
+
+<div class="event-list-head">
+  <div role="radiogroup" aria-labelledby="listed-label" class="event-list-controls">
+    <span id="listed-label" class="mr-2">List</span>
+    <div class="form-check form-check-inline"><input class="form-check-input" type="radio" name="list" value="all" id="list-all" checked><label class="form-check-label" for="list-all">All</label></div>
+    <div class="form-check form-check-inline"><input class="form-check-input" type="radio" name="list" value="view" id="list-view"><label class="form-check-label" for="list-view">In view</label></div>
+  </div>
+</div>
+<div class="table-responsive">   {# on a phone the list scrolls across, not the page #}
+<table class="event-list" aria-label="Events">
+  <thead><tr><th>Date</th><th>Type</th><th>Event</th><th>Leaders</th><th>Location</th><th>On the map</th></tr></thead>
+  <tbody id="list"></tbody>
+</table>
+</div>
+<div class="event-list-more" id="more"></div>
+
+</main>
+
+{{ figures|json_script:"map-figures" }}
+{{ basemap|json_script:"map-base" }}
+{{ usual_area|json_script:"map-usual-area" }}
+<script>window.EVENT_URL = "{% url 'event_detail' 0 %}";</script>
+{# MapLibre draws the map: a fixed release, checked against its hash, as the site's Bootstrap is. #}
+<script src="https://cdnjs.cloudflare.com/ajax/libs/maplibre-gl/5.24.0/maplibre-gl.min.js" integrity="sha384-tb62kej+JbaEi04Zp6FLARO3THYdg3dKRaom1jIypOMWh4F/D5+XQgF7EDsMkzmL" crossorigin="anonymous"></script>
+<script src="{% static 'js/event-map-base.js' %}"></script>
+<script src="{% static 'js/event-map-logic.js' %}"></script>
+<script src="{% static 'js/event-map.js' %}"></script>
+{% endblock content %}

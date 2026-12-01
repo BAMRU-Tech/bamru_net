@@ -17,7 +17,10 @@
   --chart-control: #767676;         /* the switches' borders, 4.5:1 on white */
 
   /* Series colours, for telling kinds apart: blue, then orange; more kinds
-     than two fold into grey (--chart-muted). The blue also has a darker and
+     than two fold into grey (--chart-muted), but on the event map, where all
+     four event types have their own: aqua, then yellow. Yellow is the closest
+     to the orange, so the map's popups and list name each event's type. The
+     blue also has a darker and
      a lighter step, and the orange a lighter one, for parts of one series.
      Parts sit flush, so the three blues are told apart by their own steps,
      each at least 3:1 on white. */
@@ -29,6 +32,8 @@
   --chart-series-1-pale: #c4dbf6;
   --chart-series-2: #eb6834;        /* orange */
   --chart-series-2-light: #f5ab88;  /* only just distinct from the orange and from the pale total: key it */
+  --chart-series-3: #1baf7a;        /* aqua */
+  --chart-series-4: #eda100;        /* yellow */
   --chart-muted: #898781;
   --chart-muted-light: #bdbcb4;     /* between muted and the total: 1.51:1 to the total, 1.88:1 to muted */
   --chart-total: #e6e5df;           /* the whole a column is measured against */

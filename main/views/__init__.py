@@ -10,3 +10,4 @@ from .member_views import *
 from .message_views import *
 from .remote_views import *
 from .report_views import *
+from .map_views import *
