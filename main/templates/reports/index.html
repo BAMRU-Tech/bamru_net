@@ -39,6 +39,7 @@ End: <input type="date" id="end" value="{{ end|date:"Y-m-d" }}">
 </p>
 <h5>Events</h5>
 <ul>
+  <li><a href="{% url 'report_event_map' %}">Event Map</a> - events by type and location</li>
   <li><a href="{% url 'report_activity' 'summary' %}"
          onclick="javascript:return goDate('{% url 'report_activity' 'summary' %}');">
       Activity Summary</a></li>

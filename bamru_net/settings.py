@@ -258,6 +258,11 @@ else:
     MEDIA_ROOT = os.environ.get('MEDIA_ROOT', 'system/')
 USE_NGINX_ACCEL_REDIRECT = not (AZURE_STORAGE_KEY or DEBUG)
 
+# The event map's base map: one address of a map service's images with {z}, {x} and {y} in it, credited as
+# EVENT_MAP_ATTRIBUTION says (main.lib.basemap). With none, the map shows no base map.
+EVENT_MAP_TILES = os.environ.get('EVENT_MAP_TILES', '')
+EVENT_MAP_ATTRIBUTION = os.environ.get('EVENT_MAP_ATTRIBUTION', '')
+
 LOGIN_URL = '/accounts/login/'
 LOGIN_REDIRECT_URL = '/'
 LOGOUT_REDIRECT_URL = '/'
