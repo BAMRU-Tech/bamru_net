@@ -30,6 +30,13 @@ class EsbSpreadsheetUrl(types.StringPreference):
     verbose_name = 'ESB spreadsheet opened after copying ESB details on an event'
     default = ''
 
+@global_preferences_registry.register
+class AhcDoDays(types.IntegerPreference):
+    section = general
+    name = 'ahc_do_days'
+    verbose_name = 'Days after an event ends that ticking someone AHC on it still makes them DO'
+    default = 30
+
 ###############################################################################
 # Google section
 
