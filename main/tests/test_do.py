@@ -1,7 +1,10 @@
 from django.test import Client, TestCase
 from django.utils import timezone
+from model_mommy import mommy
+from rest_framework.test import APITestCase
 
-from main.models import DoAvailable
+from main.models import DoAvailable, Event, Member, Participant
+from main.tasks import set_do
 
 from datetime import datetime, timedelta
 from unittest.mock import patch
@@ -63,3 +66,36 @@ class DoBasicTestCase(TestCase):
         self.check_current(datetime(2019, 12, 25), 2019, 4, 14)
         self.check_current(datetime(2018, 12, 31), 2019, 1, 1)
         self.check_current(datetime(2012, 1, 1), 2011, 4, 13)
+
+
+class AhcBecomesDoTestCase(APITestCase):
+    """Ticking someone AHC makes them DO on an event that is on, or ended
+    within the site's ahc_do_days (30 by default), and not on an older one."""
+    def setUp(self):
+        self.client.force_login(mommy.make(Member, status='TM'))
+        self.ahc = mommy.make(Member, status='FM')
+
+    def period(self, ended_days_ago):
+        finish = timezone.now() - timedelta(days=ended_days_ago)
+        return mommy.make(Event, start_at=finish - timedelta(hours=8), finish_at=finish).period_set.first()
+
+    def testAhcOnRecentEventBecomesDo(self):
+        with patch('main.serializers.async_task') as task:
+            response = self.client.post('/api/participants/', {'period': self.period(29).id, 'member': self.ahc.id,
+                                                               'ahc': True}, format='json')
+        self.assertEqual(response.status_code, 201)
+        task.assert_called_once_with(set_do, self.ahc.pk, True)
+
+    def testAhcOnOldEventDoesNot(self):
+        with patch('main.serializers.async_task') as task:
+            response = self.client.post('/api/participants/', {'period': self.period(31).id, 'member': self.ahc.id,
+                                                               'ahc': True}, format='json')
+        self.assertEqual(response.status_code, 201)
+        task.assert_not_called()
+
+    def testTickingAhcLaterOnOldEventDoesNot(self):
+        entry = mommy.make(Participant, period=self.period(31), member=self.ahc, ahc=False)
+        with patch('main.serializers.async_task') as task:
+            response = self.client.patch('/api/participants/{}/'.format(entry.id), {'ahc': True}, format='json')
+        self.assertEqual(response.status_code, 200)
+        task.assert_not_called()
