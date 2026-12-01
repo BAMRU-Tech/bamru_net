@@ -2,7 +2,7 @@ from django.test import Client, TestCase
 from django.utils import timezone
 from model_mommy import mommy
 
-from main.models import DoAvailable, Member
+from main.models import DoAvailable, Member, MemberStatusType
 from main.tasks import set_do
 
 from datetime import datetime, timedelta
@@ -68,8 +68,7 @@ class DoBasicTestCase(TestCase):
 
 
 class SetDoTestCase(TestCase):
-    """set_do makes a member DO unless their status is one the site never
-    makes DO (never_do_statuses: Member Alum by default). Removing still works."""
+    """set_do makes only current members DO. Removing works for anyone."""
     def set_do(self, member, is_do):
         with patch('main.tasks.groups.get_do_group') as get_do_group, patch('main.tasks.DoLog.current_do_log'):
             set_do(member.pk, is_do)
@@ -77,17 +76,19 @@ class SetDoTestCase(TestCase):
         return get_do_group
 
     def testCurrentMemberBecomesDo(self):
-        member = mommy.make(Member, status='FM', is_current_do=False)
+        member = mommy.make(Member, status=MemberStatusType.objects.get(short='FM'), is_current_do=False)
         self.set_do(member, True)
         self.assertTrue(member.is_current_do)
 
-    def testMemberAlumDoesNot(self):
-        member = mommy.make(Member, status='MA', is_current_do=False)
-        get_do_group = self.set_do(member, True)
-        self.assertFalse(member.is_current_do)
-        get_do_group.assert_not_called()
+    def testOthersDoNot(self):
+        for status in ('MA', 'MN', 'G', 'GA', 'GN'):
+            with self.subTest(status=status):
+                member = mommy.make(Member, status=MemberStatusType.objects.get(short=status), is_current_do=False)
+                get_do_group = self.set_do(member, True)
+                self.assertFalse(member.is_current_do)
+                get_do_group.assert_not_called()
 
     def testMemberAlumIsStillRemoved(self):
-        member = mommy.make(Member, status='MA', is_current_do=True)
+        member = mommy.make(Member, status=MemberStatusType.objects.get(short='MA'), is_current_do=True)
         self.set_do(member, False)
         self.assertFalse(member.is_current_do)
