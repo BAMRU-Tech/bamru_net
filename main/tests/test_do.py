@@ -68,8 +68,8 @@ class DoBasicTestCase(TestCase):
 
 
 class SetDoTestCase(TestCase):
-    """set_do makes a member DO unless their status is one the site never
-    makes DO (never_do_statuses: Member Alum by default). Removing still works."""
+    """set_do makes current members DO (Member.CURRENT_MEMBERS), and no one
+    else: alumni, no-contact members and guests. Removing works for anyone."""
     def set_do(self, member, is_do):
         with patch('main.tasks.groups.get_do_group') as get_do_group, patch('main.tasks.DoLog.current_do_log'):
             set_do(member.pk, is_do)
@@ -81,11 +81,13 @@ class SetDoTestCase(TestCase):
         self.set_do(member, True)
         self.assertTrue(member.is_current_do)
 
-    def testMemberAlumDoesNot(self):
-        member = mommy.make(Member, status='MA', is_current_do=False)
-        get_do_group = self.set_do(member, True)
-        self.assertFalse(member.is_current_do)
-        get_do_group.assert_not_called()
+    def testOthersDoNot(self):
+        for status in ('MA', 'MN', 'G', 'GA', 'GN'):
+            with self.subTest(status=status):
+                member = mommy.make(Member, status=status, is_current_do=False)
+                get_do_group = self.set_do(member, True)
+                self.assertFalse(member.is_current_do)
+                get_do_group.assert_not_called()
 
     def testMemberAlumIsStillRemoved(self):
         member = mommy.make(Member, status='MA', is_current_do=True)
