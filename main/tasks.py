@@ -119,6 +119,9 @@ def meeting_sign_in_update():
 def set_do(member_id, is_do):
     logger.info('Running set_do triggered by {}, {}'.format(member_id, is_do))
     member = Member.objects.get(id=member_id)
+    if is_do and member.status not in Member.CURRENT_MEMBERS:
+        logger.info('Not setting {} DO: status {} is not a current member'.format(member, member.status))
+        return
     logger.info('Setting {} DO={}'.format(member, is_do))
     member.is_current_do = is_do
     member.save()
