@@ -214,7 +214,9 @@ class PeriodParticipantSerializer(serializers.ModelSerializer):
         was_ahc = self.instance is not None and self.instance.ahc
         instance = super().save(**kwargs)
         if instance.ahc and not was_ahc:
-            # An AHC on an event that is on, or ended within the site's ahc_do_days, becomes DO.
+            # An AHC on an event that is on, or ended within the site's ahc_do_days, becomes DO. The days are
+            # generous because some events, like a long search, run on with gaps, and an OP can be added
+            # before anyone moves the event's end date.
             days = global_preferences_registry.manager()['general__ahc_do_days']
             event = instance.period.event
             if event.finish_at >= timezone.now() - datetime.timedelta(days=days):
