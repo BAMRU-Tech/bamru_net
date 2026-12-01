@@ -588,7 +588,7 @@ class CalloutLogSerializer(serializers.ModelSerializer):
     class Meta:
         model = CalloutLog
         read_only_fields = ('created_at',)
-        fields = ('id', 'type', 'event', 'member', 'message', 'location', 'update') + read_only_fields
+        fields = ('id', 'key', 'type', 'event', 'member', 'message', 'location', 'update') + read_only_fields
 
     def validate(self, attrs):
         user = self.context['request'].user
