@@ -1,7 +1,9 @@
 from django.test import Client, TestCase
 from django.utils import timezone
+from model_mommy import mommy
 
-from main.models import DoAvailable
+from main.models import DoAvailable, Member
+from main.tasks import set_do
 
 from datetime import datetime, timedelta
 from unittest.mock import patch
@@ -63,3 +65,29 @@ class DoBasicTestCase(TestCase):
         self.check_current(datetime(2019, 12, 25), 2019, 4, 14)
         self.check_current(datetime(2018, 12, 31), 2019, 1, 1)
         self.check_current(datetime(2012, 1, 1), 2011, 4, 13)
+
+
+class SetDoTestCase(TestCase):
+    """set_do makes a member DO unless their status is one the site never
+    makes DO (never_do_statuses: Member Alum by default). Removing still works."""
+    def set_do(self, member, is_do):
+        with patch('main.tasks.groups.get_do_group') as get_do_group, patch('main.tasks.DoLog.current_do_log'):
+            set_do(member.pk, is_do)
+        member.refresh_from_db()
+        return get_do_group
+
+    def testCurrentMemberBecomesDo(self):
+        member = mommy.make(Member, status='FM', is_current_do=False)
+        self.set_do(member, True)
+        self.assertTrue(member.is_current_do)
+
+    def testMemberAlumDoesNot(self):
+        member = mommy.make(Member, status='MA', is_current_do=False)
+        get_do_group = self.set_do(member, True)
+        self.assertFalse(member.is_current_do)
+        get_do_group.assert_not_called()
+
+    def testMemberAlumIsStillRemoved(self):
+        member = mommy.make(Member, status='MA', is_current_do=True)
+        self.set_do(member, False)
+        self.assertFalse(member.is_current_do)

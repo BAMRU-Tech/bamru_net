@@ -4,6 +4,8 @@ from dynamic_preferences import types
 from dynamic_preferences.preferences import Section
 from dynamic_preferences.registries import global_preferences_registry
 
+from main.models import Member
+
 general = Section('general')
 google = Section('google')
 
@@ -29,6 +31,14 @@ class EsbSpreadsheetUrl(types.StringPreference):
     name = 'esb_spreadsheet_url'
     verbose_name = 'ESB spreadsheet opened after copying ESB details on an event'
     default = ''
+
+@global_preferences_registry.register
+class NeverDoStatuses(types.MultipleChoicePreference):
+    section = general
+    name = 'never_do_statuses'
+    verbose_name = 'Member statuses that are never made DO'
+    choices = Member.TYPES
+    default = ['MA']
 
 ###############################################################################
 # Google section
