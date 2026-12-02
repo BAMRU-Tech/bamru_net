@@ -9,18 +9,22 @@ from datetime import datetime, timedelta
 from anymail.message import AnymailMessage
 from django.conf import settings
 from django.db import models
+from django.template.defaultfilters import linebreaksbr
 from django.urls import reverse
 from django.utils import timezone
+from dynamic_preferences.registries import global_preferences_registry
+from simple_history.models import HistoricalRecords
 
+from main.lib import push
 from main.lib.phone import format_e164
 from .base import BaseModel, BasePositionModel, Configuration
-from .event import Period
+from .event import Event, Period
 from .member import Email, Member, Phone
 
 logger = logging.getLogger(__name__)
 
-from opentelemetry import trace
-tracer = trace.get_tracer(__name__)
+#from opentelemetry import trace
+#tracer = trace.get_tracer(__name__)
 
 # Set this if the UI does not append the template
 APPEND_RSVP_TEMPLATE = False
@@ -79,6 +83,8 @@ class Message(BaseModel):
         ('cert_notice', 'Cert notice'),
         ('do_shift_starting', 'DO Shift Starting'),
         ('do_shift_pending', 'DO Shift Pending'),
+        ('patrol_reminder', 'Patrol reminder'),
+        ('patrol_summary', 'Patrol summary'),
     )
     PERIOD_FORMATS = (
         ('invite', 'invite'),
@@ -88,7 +94,7 @@ class Message(BaseModel):
         ('return', 'return'),
         ('test', 'test'),
     )
-    author = models.ForeignKey(Member, on_delete=models.CASCADE)
+    author = models.ForeignKey(Member, on_delete=models.SET_NULL, blank=True, null=True)
     text = models.TextField()
     format = models.CharField(choices=FORMATS, max_length=255)
     linked_rsvp = models.ForeignKey(
@@ -141,7 +147,7 @@ class Message(BaseModel):
     def html(self, unauth_rsvp_token):
         # TODO: Use a Django template for this
         html_body = ''
-        html_body += '<h3>Message:</h3><p>{}</p>'.format(self.text)
+        html_body += '<h3>Message:</h3><pre>{}</pre>'.format(linebreaksbr(self.text))
         if self.rsvp_template:
             html_body += self.rsvp_template.html(unauth_rsvp_token)
         if self.period:
@@ -149,8 +155,9 @@ class Message(BaseModel):
                                        self.period.event.get_absolute_url())
             html_body += '<h3>Event:</h3><p><a href="{}">{}</a></p>'.format(
                 url, self.period)
-        html_body += '<h3>Sent by:</h3><p>{}<br>{}<br>{}</p>'.format(
-            self.author, self.author.display_phone, self.author.display_email)
+        if self.author:
+            html_body += '<h3>Sent by:</h3><p>{}<br>{}<br>{}</p>'.format(
+                self.author, self.author.display_phone, self.author.display_email)
         return html_body
 
     def queue(self):
@@ -307,7 +314,7 @@ class OutboundSms(OutboundMessage):
             return self.destination
         return self.e164
 
-    @tracer.start_as_current_span("sms_send")
+    # @tracer.start_as_current_span("sms_send")
     def send(self):
         if self.sending_started:
             logger.error('send() called twice on sms {}'.format(self.pk))
@@ -429,7 +436,7 @@ class OutboundEmail(OutboundMessage):
             return self.destination
         return self.email.address
 
-    @tracer.start_as_current_span("email_send")
+    # @tracer.start_as_current_span("email_send")
     def send(self):
         if self.sending_started:
             logger.error('send() called twice on email {}'.format(self.pk))
@@ -440,13 +447,16 @@ class OutboundEmail(OutboundMessage):
         self.destination = self.email.address
         body = self.distribution.text
         html_body = self.distribution.html
+        global_preferences = global_preferences_registry.manager()
         try:
             message = AnymailMessage(
-                subject="BAMRU.net page [{}]".format(
+                subject="{}: {} [{}]".format(
+                    global_preferences['general__title_heading'],
+                    self.distribution.message.get_format_display(),
                     self.distribution.message.time_slug),
                 body=body,
                 to=[self.destination],
-                from_email=settings.MAILGUN_EMAIL_FROM,
+                from_email=settings.DEFAULT_FROM_EMAIL,
             )
             message.attach_alternative(
                 '<html>{}</html>'.format(html_body), 'text/html')
@@ -457,9 +467,97 @@ class OutboundEmail(OutboundMessage):
             logger.error('Anymail error: {}'.format(e))
         else:
             self.sid = message.anymail_status.message_id
+            if not self.sid:
+                self.sid = 'No server sid'
             status = message.anymail_status.status
             if status:
                 self.status = status.pop()
             else:
                 self.status = 'No server status'
+        logger.info('email send sid={} body={}'.format(self.sid, body))
         self.save()
+
+
+class CalloutResponseOption(BasePositionModel):
+    response = models.CharField(max_length=255)
+    is_attending = models.BooleanField(default=True)
+    color = models.CharField(max_length=15, default='', blank=True)
+
+    @staticmethod
+    def check_is_attending(response):
+        try:
+            return CalloutResponseOption.objects.get(response=response).is_attending
+        except CalloutResponseOption.DoesNotExist:
+            return False
+
+class CalloutResponse(BaseModel):
+    period = models.ForeignKey(Period, on_delete=models.CASCADE)
+    member = models.ForeignKey(Member, on_delete=models.CASCADE)
+    response = models.CharField(max_length=255)
+    history = HistoricalRecords()
+
+    class Meta:
+        unique_together = ("period", "member")
+
+
+class CalloutLog(BaseModel):
+    TYPES = (
+        ('message', 'Message'),
+        ('response', 'Response'),
+        ('system', 'System'))
+    type = models.CharField(choices=TYPES, max_length=255)
+    event = models.ForeignKey(Event, on_delete=models.CASCADE,
+                              blank=True, null=True) # null for announcement
+    member = models.ForeignKey(Member, on_delete=models.SET_NULL, blank=True, null=True)
+    message = models.TextField()
+    lat = models.CharField(max_length=255, blank=True, null=True)
+    lon = models.CharField(max_length=255, blank=True, null=True)
+    update = models.TextField(blank=True, null=True)
+    key = models.CharField(max_length=255, blank=True, null=True) # retry dedup
+
+    @property
+    def username_display(self):
+        if self.member:
+            return self.member.username
+        return "System"
+
+    def _send_push_message(self):
+        username = self.username_display
+        title = "Callout log - {}".format(username)
+        if self.type == 'system':
+            title = "Callout updated - {}".format(username)
+        body = self.message
+        if not body:
+            body = self.update
+        if self.event:  # normal callout log
+            channel = 'log'  # callout-log
+            data = { "url": "view-callout", "id": self.event.id, "type": "log"}
+            members = Member.available
+        else:  # announcement
+            title = "Announcement - {}".format(username)
+            channel = 'announcement'
+            data = { "url": "chat" }
+            members = Member.members
+        member_ids = list(members
+                          .exclude(id=self.member_id)
+                          .values_list('id', flat=True))
+        data['logType'] = self.type
+        data['message'] = self.message
+        data['update'] = self.update
+        if self.type == 'response':
+            data['attending'] = CalloutResponseOption.check_is_attending(self.update)
+        push.send_push_message(
+            title = title,
+            body = body,
+            data = data,
+            member_ids = member_ids,
+            channel=channel)
+
+    def save(self, *args, **kwargs):
+        super().save(*args, **kwargs)
+        # Don't notify when archving or doing data cleanup of archived calls.
+        if self.event and self.event.status == 'archived':
+            logger.info('not sending push for archived: {}, {}'.format(
+                self.message, self.update))
+        else:
+            self._send_push_message()

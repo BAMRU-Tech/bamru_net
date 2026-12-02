@@ -1,4 +1,4 @@
-{% extends 'base_ftable.html' %}
+{% extends 'base_member_table.html' %}
 
 {# --- Page definition --- #}
 
@@ -9,47 +9,40 @@
 <strong class="d-none d-md-block" id="subhdr"></strong>
 {% endblock subheader %}
 
-{% block content %}
-<main role="main">
-  <div id="show-filter" style="display: none">
-    <select id="filter-status" multiple="multiple" selectableHeader="Display status">
-      <option value='TM'>Technical Member</option>
-      <option value='FM'>Field Member</option>
-      <option value='T'>Trainee</option>
-      <option value='R'>Reserve</option>
-      <option value='S'>Support</option>
-      <option value='A'>Associate</option>
-      <option value='G'>Guest</option>
-      <option value='MA'>Member Alum</option>
-    </select>
-  </div>
+{% block more_button_first %}
+{ text: 'Bulk add',
+  action: function () { location.href = '{% url "cert_bulk_new" %}' }
+},
+{% endblock more_button_first %}
+
+  {% block dtable %}
   <table id="dTbl" class="display table-bordered compact nowrap" style="width:100%">
   </table>
-</main>
-{% endblock content %}
-
+  {% endblock dtable %}
 
 {# --- Table definition --- #}
 
 {% block table_options %}
-ajax: {url:'/api/member_certs/?status=TM&status=FM&status=T&status=R&status=S&status=A',
+ajax: {url:'/api/member_certs/',
 dataSrc: function(json) {
         var rows = [];
-        for (var i = 0; i < json.length; i++)
+        for (var i = 0; i < json.results.length; i++)
         {
-            var data = processMemberJson(json[i]);
+            var data = processMemberJson(json.results[i]);
             rows[i] = data;
         }
         return rows;
 }
 },
-order: [[ 2, 'asc' ], [0, 'asc']],
+
+{% block table_order %}order: [[ 3, 'asc' ], [0, 'asc']],{% endblock table_order %}
 
 columns: [
+{% block table_columns_first %}{% endblock table_columns_first %}
     { data: 'full_name', title: 'Name', responsivePriority: 1,
       render: function(data, type, row, meta) {
           if (type == 'display')
-              return '<a href="/member/' + row['id'] + '?returnx=cl">' + data + '</a>';
+              return '<a href="{% url 'member_list' %}' + row['id'] + '?returnx=cl">' + data + '</a>';
           else if (type == 'sort')
               return data;
           else
@@ -115,7 +108,6 @@ function RenderColor (data, type, row, meta) {
       }
 
 
-
 function UpdateSubheaderBasedOnSettings(table) {
     // Extract currently selected status based on filter
     var showStatus = [];
@@ -162,9 +154,9 @@ function AddRows(table, values) {
     //
     var url = apiUrlMemberCert + values[0];
     $.getJSON(url, null, function( json ) {
-        for (var i = 0; i < json.length; i++)
+        for (var i = 0; i < json.results.length; i++)
         {
-            var data = processMemberJson(json[i]);
+            var data = processMemberJson(json.results[i]);
 
             table.row.add(data).invalidate();
         }

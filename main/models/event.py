@@ -4,16 +4,39 @@
 import re
 from django.db import models
 from django.urls import reverse
+from django.utils import timezone
 
-from datetime import datetime, timezone, timedelta
+from datetime import timedelta
 from simple_history.models import HistoricalRecords
 
 from .base import BaseModel, BasePositionModel
 from .documents import Aar, AhcLog, LogisticsSpreadsheet
 from .member import Member, Role
 
-def utc_to_local(utc_dt):
-    return utc_dt.replace(tzinfo=timezone.utc).astimezone(tz=None)
+
+class EventNotificationsAvailable(BasePositionModel):
+    name = models.CharField(max_length=255)
+
+    def __str__(self):
+        return self.name
+
+
+class RadioChannelsAvailable(BasePositionModel):
+    name = models.CharField(max_length=255)
+    is_primary = models.BooleanField(default=False)
+    is_additional = models.BooleanField(default=False)
+
+    def __str__(self):
+        return self.name
+
+class OperationTypesAvailable(BasePositionModel):
+    name = models.CharField(max_length=255)
+    enabled = models.BooleanField(default=True)
+    icon = models.CharField(max_length=255, blank=True)
+    color = models.CharField(max_length=15, default=None, blank=True, null=True)
+
+    def __str__(self):
+        return self.name
 
 def _username_pattern(usernames):
     """What reads leaders texts for these usernames, [(username, id)]:
@@ -89,33 +112,78 @@ class Event(BaseModel):
         ('operation', 'Operation'),
         ('training', 'Training'),
         ('community', 'Community'))
+    STATUS_TYPES = (
+        ('active', 'Active'),
+        ('resolved', 'Resolved'),
+        ('archived', 'Archived'))
     type = models.CharField(choices=TYPES, max_length=255)
+    operation_type = models.ForeignKey(OperationTypesAvailable, null=True, on_delete=models.PROTECT)
     title = models.CharField(max_length=255)
     leaders = models.CharField(max_length=255, blank=True, null=True)
     description = models.TextField(blank=True, null=True)
     description_private = models.TextField(
         blank=True, null=True, verbose_name='Additional private description',
         help_text='This text will be added to the description text above.')
-    location = models.CharField(max_length=255)
+    location = models.CharField(max_length=255, blank=True, null=True)
     location_private = models.CharField(
         max_length=255, blank=True, default='',
         verbose_name='Private version of location',
         help_text='Replaces location field on internal calendar.')
     lat = models.CharField(max_length=255, blank=True, null=True)
     lon = models.CharField(max_length=255, blank=True, null=True)
-    start_at = models.DateTimeField()
-    finish_at = models.DateTimeField()
+    location_address = models.CharField(max_length=255, blank=True, null=True)
+    location_city = models.CharField(max_length=255, blank=True, null=True)
+    location_state = models.CharField(max_length=255, blank=True, null=True)
+    location_zip = models.CharField(max_length=255, blank=True, null=True)
+    subject = models.CharField(max_length=255, blank=True, null=True)
+    subject_contact = models.CharField(max_length=255, blank=True, null=True)
+    informant = models.CharField(max_length=255, blank=True, null=True)
+    informant_contact = models.CharField(max_length=255, blank=True, null=True)
+    radio_channel = models.CharField(max_length=255, blank=True, null=True)  # primary
+    additional_radio_channels = models.ManyToManyField(RadioChannelsAvailable, blank=True)
+    handling_unit = models.CharField(max_length=255, blank=True, null=True)
+    notifications_made = models.ManyToManyField(EventNotificationsAvailable, blank=True)
+    status = models.CharField(
+        choices=STATUS_TYPES, max_length=255,
+        blank=True, null=True)
+    resolution = models.CharField(max_length=255, blank=True, null=True)
+    start_at = models.DateTimeField(blank=True, null=True)
+    finish_at = models.DateTimeField(blank=True, null=True)
     all_day = models.BooleanField(
         default=False,
         help_text='All Day events do not have a start or end time.')
+    created_by = models.ForeignKey(Member, null=True, on_delete=models.SET_NULL)
     published = models.BooleanField(
         default=False,
         help_text='Published events are viewable on the public and private calendar.')
+<<<<<<< origin/main
     gcal_id = models.CharField(max_length=255, blank=True, null=True)  # deprecated: we are switching to gcal event IDs derived from our own event IDs
     gcal_id_private = models.CharField(max_length=255, blank=True, null=True)  # deprecated: we are switching to gcal event IDs derived from our own event IDs
     history = HistoricalRecords()
+=======
+    gcal_id = models.CharField(max_length=255, blank=True, null=True)
+    gcal_id_private = models.CharField(max_length=255, blank=True, null=True)
+    history = HistoricalRecords(m2m_fields=[notifications_made])
+>>>>>>> msar
 
     def save(self, *args, **kwargs):
+        if not self.start_at:
+            self.start_at = timezone.now()
+        if not self.finish_at:
+            self.finish_at = self.start_at
+        if self.type == 'operation' and self.status == 'resolved':
+            try:
+                old = Event.objects.get(pk=self.pk)
+            except:  # being created now
+                self.finish_at = timezone.now()
+            else:
+                if old.status == 'active':
+                    self.finish_at = timezone.now()
+        if self.location_address:  # TODO FIXME: temp workaround for 1.18.0 bug
+            if not self.lat:
+                self.lat = '1'
+            if not self.lon:
+                self.lon = '1'
         super(Event, self).save(*args, **kwargs)
         self.add_period(True)
 
@@ -224,3 +292,19 @@ class Participant(BaseModel):
     @property
     def hours(self):
         return self.timedelta.total_seconds() / 3600
+
+
+class Patrol(BaseModel):
+    member = models.ForeignKey(Member, on_delete=models.CASCADE)
+    start_at = models.DateTimeField()
+    finish_at = models.DateTimeField(blank=True, null=True)
+    description = models.TextField(blank=True, null=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=['member', 'start_at'], name='unique_patrol')
+        ]
+
+    def __str__(self):
+        return '{} - {}'.format(self.start_at.strftime('%Y-%m-%d'), self.member.username)
+

@@ -20,6 +20,7 @@ logger = logging.getLogger(__name__)
 class DisplayCert:
     cert = None
     type: str = None
+    type_display: str = None
     expires_on = None
     description: str = ''
     color: str = ''
@@ -66,6 +67,7 @@ class CertType(BasePositionModel):
     def get_display_cert(self, cert_set):
         current = DisplayCert()
         current.type = self.name
+        current.type_display = self.display_name
         combined_descriptions = []
         includes_other = False
         for cert in cert_set:
@@ -113,20 +115,8 @@ def cert_upload_path_handler(instance, filename):
 
 
 class Cert(BasePositionModel):
-    TYPES = (  # deprecated
-        ('medical', 'Medical'),
-        ('cpr', 'CPR'),
-        ('ham', 'Ham'),
-        ('tracking', 'Tracking'),
-        ('avalanche', 'Avalanche'),
-        ('rigging', 'Rigging'),
-        ('ics', 'ICS'),
-        ('overhead', 'Overhead'),
-        ('driver', 'SO Driver'),
-        ('background', 'SO Background'),
-        )
     member = models.ForeignKey(Member, on_delete=models.CASCADE)
-    type = models.CharField(choices=TYPES, max_length=255, null=True, blank=True)  # deprecated
+    type = models.CharField(choices=(), max_length=255, null=True, blank=True)  # deprecated
     subtype = models.ForeignKey(CertSubType, on_delete=models.SET_NULL, null=True)
     earned_on = models.DateField(blank=True, null=True)
     expires_on = models.DateField(blank=True, null=True)

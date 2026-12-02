@@ -21,17 +21,22 @@ POSTGRES_PASSWORD=$3
 POSTGRES_RO_PASSWORD=$4
 
 LOCATION=westus
-SERVICEPLAN_SKU=P1V3
+SERVICEPLAN_SKU=P0V3
 POSTGRES_TIER=Burstable
-POSTGRES_SKU=Standard_B2s
-POSTGRES_VERSION=14
+POSTGRES_SKU=Standard_B1ms
+POSTGRES_VERSION=16
 
+<<<<<<< origin/main
 RUNTIME="python:3.13"
+=======
+RUNTIME="python:3.11"
+>>>>>>> msar
 
 : "${SETUP_AZ:=false}"
 : "${SETUP_CERT:=false}"
 : "${SETUP_CERT_SLOT:=false}"
 : "${SETUP_STORE:=false}"
+: "${SETUP_DB_IMPORT:=false}"
 : "${SETUP_DB:=false}"
 : "${SETUP_CONFIG:=false}"
 
@@ -111,12 +116,14 @@ if $SETUP_STORE; then
 fi
 
 PSQL="psql --host=${POSTGRES_NAME}.postgres.database.azure.com --port=5432 --username=${POSTGRES_USER} --dbname=$POSTGRES_DB"
-if $SETUP_DB; then
+if $SETUP_DB_IMPORT; then
   # mv gunzip db-2021-05-24--18-17.sql.gz db.sql.gz
   gunzip -k db.sql.gz
   sed -i s/bnet_db/${POSTGRES_USER}/ db.sql
   PGSSLMODE=require PGPASSWORD="$POSTGRES_PASSWORD" $PSQL < db.sql
   rm db.sql
+fi
+if $SETUP_DB; then
   PGSSLMODE=require PGPASSWORD="$POSTGRES_PASSWORD" $PSQL <<EOF
     CREATE ROLE ${POSTGRES_RO_USER} WITH LOGIN ENCRYPTED PASSWORD '${POSTGRES_RO_PASSWORD}';
     GRANT CONNECT ON DATABASE ${POSTGRES_DB} TO ${POSTGRES_RO_USER};
@@ -140,14 +147,13 @@ if $SETUP_CONFIG; then
       -e "s/X_POSTGRES_DB/$POSTGRES_DB/g" \
       -e "s/X_POSTGRES_PASS/$POSTGRES_PASSWORD/g " \
       -e "s/X_POSTGRES_USER/${POSTGRES_USER}/g" \
+      -e "s/X_ALLOWED_HOST/${HOSTNAME},${WEBAPP_NAME}.azurewebsites.net,${SLOT_HOSTNAME},${WEBAPP_NAME}-${SLOT}.azurewebsites.net/g" \
       azure_settings.json > processed-common.json
 
   sed -e "s/X_HOSTNAME/${SLOT_HOSTNAME}/g" \
-      -e "s/X_ALLOWED_HOST/${SLOT_HOSTNAME},${WEBAPP_NAME}-${SLOT}.azurewebsites.net/g" \
       processed-common.json > processed-${SLOT}.json
 
   sed -e "s/X_HOSTNAME/${HOSTNAME}/g" \
-      -e "s/X_ALLOWED_HOST/${HOSTNAME},${WEBAPP_NAME}.azurewebsites.net/g" \
       processed-common.json > processed.json
 
   az webapp config appsettings set --resource-group $RESOURCEGROUP_NAME -n ${WEBAPP_NAME} --slot ${SLOT} --settings @processed-${SLOT}.json @azure_secrets.json

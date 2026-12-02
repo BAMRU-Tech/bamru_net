@@ -1,3 +1,4 @@
+<<<<<<< origin/main
 backoff==1.11.1
 Deprecated==1.2.13
 opentelemetry-api==1.11.1
@@ -21,3 +22,28 @@ opentelemetry-sdk==1.11.1
 opentelemetry-semantic-conventions==0.30b1
 opentelemetry-util-http==0.30b1
 wrapt==1.14.1
+=======
+backoff==2.2.1
+Deprecated==1.2.14
+opentelemetry-api==1.20.0
+opentelemetry-exporter-otlp-proto-http==1.20.0
+opentelemetry-instrumentation==0.41b0
+opentelemetry-instrumentation-asgi==0.41b0
+opentelemetry-instrumentation-aws-lambda==0.41b0
+opentelemetry-instrumentation-dbapi==0.41b0
+opentelemetry-instrumentation-django==0.41b0
+opentelemetry-instrumentation-jinja2==0.41b0
+opentelemetry-instrumentation-logging==0.41b0
+opentelemetry-instrumentation-psycopg2==0.41b0
+opentelemetry-instrumentation-requests==0.41b0
+opentelemetry-instrumentation-sqlite3==0.41b0
+opentelemetry-instrumentation-urllib==0.41b0
+opentelemetry-instrumentation-urllib3==0.41b0
+opentelemetry-instrumentation-wsgi==0.41b0
+opentelemetry-propagator-aws-xray==1.0.1
+opentelemetry-proto==1.20.0
+opentelemetry-sdk==1.20.0
+opentelemetry-semantic-conventions==0.41b0
+opentelemetry-util-http==0.41b0
+wrapt==1.15.0
+>>>>>>> msar
