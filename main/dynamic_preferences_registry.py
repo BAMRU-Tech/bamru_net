@@ -1,5 +1,6 @@
 # Preferences using django-dynamic-preferences
 
+from django.core.exceptions import ValidationError
 from dynamic_preferences import types
 from dynamic_preferences.preferences import Section
 from dynamic_preferences.registries import global_preferences_registry
@@ -24,6 +25,21 @@ class TitleHeader(types.StringPreference):
     section = general
     name = 'title_heading'
     default = 'BAMRU.net'
+
+@global_preferences_registry.register
+class PageSubject(types.StringPreference):
+    section = general
+    name = 'page_subject'
+    verbose_name = 'Page subject'
+    help_text = ('The subject of a page sent by email, where {title} is the title heading, {format} the kind of '
+                 'page and {time_slug} the code replies quote')
+    default = '{title}: {format} [{time_slug}]'
+
+    def validate(self, value):
+        try:
+            value.format(title='', format='', time_slug='')
+        except (IndexError, KeyError, ValueError):
+            raise ValidationError('Use only {title}, {format} and {time_slug}, each in braces.')
 
 @global_preferences_registry.register
 class WikiUrl(types.StringPreference):
