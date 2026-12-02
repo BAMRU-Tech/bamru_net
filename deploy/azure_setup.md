@@ -2,15 +2,15 @@
 
 ## Preliminary steps
 
-* Install `az` (e.g. `pip install azure-cli`)
+* Install `az` (e.g. `brew install azure-cli` on macos)
 * `az login`
 * `az extension add --name db-up`
-  * On MacOS the system's Python 3.9 is not compatible. You may need to install your own.
+  * I did not have success getting this to install on macos. After trying for a while I gave up and spun up a linux VM where it installed smoothly.
 * Install `pqsl` (e.g. `postgresql-client` package)
 
 ## Prepare data
 Ensure the following are present in the `deploy` directory:
-* `db.sql.gz` (if doing DB import)
+* `db.sql.gz`
 * `azure_secrets.json`
 
 ## Initial setup
@@ -21,9 +21,7 @@ Do this however you like best.
 ## Set up everything other than the certificate:
 `SETUP_AZ=true SETUP_STORE=true SETUP_DB=true SETUP_CONFIG=true ./azure_setup.sh bamrunet bamru.info 'XXX_MAIN_DATABASE_PASSWORD_XXX' 'XXX_READONLY_DATABASE_PASSWORD_XXX'`
 
-You may want to run each SETUP_x step sequentially to verify.
-
-## Upload storage data (optional - if migrating from another platform)
+## Upload storage data
 Log into prod, enter the vagrant vm, become bamru user
 
 `cd ~bamru/system`

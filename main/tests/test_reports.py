@@ -8,11 +8,8 @@ from main.models import (
         Email,
         EmergencyContact,
         Member,
-<<<<<<< origin/main
-        Participant,
-=======
         MemberStatusType,
->>>>>>> msar
+        Participant,
         Phone,
         Role,
 )

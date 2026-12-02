@@ -25,21 +25,21 @@ jobs:
       # Download and cache dependencies
       - restore_cache:
           keys:
-          - v1-dependencies-{{ checksum "requirements.txt" }}-{{ .Environment.CIRCLE_JOB }}
+          - v1-dependencies-{{ checksum "requirements.txt" }}
           # fallback to using the latest cache if no exact match is found
           #- v1-dependencies-
 
       - run:
           name: install dependencies
           command: |
-            python -m venv venv --copies
+            python3 -m venv venv
             . venv/bin/activate
             pip install -r requirements/test.txt
 
       - save_cache:
           paths:
             - ./venv
-          key: v1-dependencies-{{ checksum "requirements.txt" }}-{{ .Environment.CIRCLE_JOB }}
+          key: v1-dependencies-{{ checksum "requirements.txt" }}
 
       - run:
           name: wait for db
@@ -68,17 +68,13 @@ jobs:
             DJANGO_DB_PASS: postgres
             DJANGO_DB_HOST: 127.0.0.1
 
-            EXTRA_INSTALLED_APPS: bamru_static
-
             MESSAGE_FILE_PATH: /tmp
             LOG_ROOT: /tmp
 
-            ANYMAIL_WEBHOOK_SECRET: ''
             MAILGUN_WEBHOOK_SECRET: ''
             MAILGUN_WEBHOOK_SIGNING_KEY: ''
             MAILGUN_API_KEY: ''
             MAILGUN_EMAIL_FROM: 'bamru_net@example.com'
-            EMAIL_FROM: 'bamru_net@example.com'
 
             CELERY_BROKER_URL: 'amqp://bnet:bnet_pass@localhost:5672/bnet'
 

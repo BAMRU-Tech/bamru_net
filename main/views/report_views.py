@@ -5,19 +5,14 @@ from django.template import loader
 from django.utils import timezone
 from django.utils.decorators import method_decorator
 from django.views import generic, View
-<<<<<<< origin/main
 from django.views.decorators.gzip import gzip_page
+from rules.contrib.views import PermissionRequiredMixin
 
 from main.lib.activity import glossary, member_activity
 from main.lib.charts import hours_tenths
 from main.lib import report_cache
 from main.lib.counting import EVENT_TYPES, counted_hours, listed_entries, member_entries
-from main.models import Cert, Member, Event, Participant, Period
-=======
-from rules.contrib.views import PermissionRequiredMixin
-
 from main.models import Cert, Member, MemberStatusType, Event, Participant, Period
->>>>>>> msar
 
 import collections
 import csv
@@ -179,20 +174,15 @@ class ReportEventView(BaseReportView):
         return self.render(report_filename, context)
 
 
-<<<<<<< origin/main
 # Compressed: the page is mostly chart markup, and shrinks to a twentieth.
 @method_decorator(gzip_page, name='dispatch')
-class ReportEventMemberView(LoginRequiredMixin, generic.DetailView):
-=======
 class ReportEventMemberView(PermissionRequiredMixin, generic.DetailView):
->>>>>>> msar
     model = Member
     template_name = 'reports/activity-member.html'
     permission_required = 'main.view_report'
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
-<<<<<<< origin/main
         labels = dict(EVENT_TYPES)
         now = timezone.now()      # one reading of the clock for the lists and the totals
         participants = member_entries(self.object)     # loaded once, for the lists and the totals
@@ -224,15 +214,6 @@ class ReportUnitActivityView(LoginRequiredMixin, generic.TemplateView):
         context['activity'] = report_cache.unit_activity()       # its figures, kept between loads
         # The terms both activity reports share, then this report's own.
         context['glossary'] = glossary() + context['activity']['glossary']
-=======
-        member = self.get_object()
-        events = {}
-        for t in Event.TYPES:
-            events[t] = (Participant.objects
-                         .filter(member=member, period__event__type=t[0])
-                         .order_by('period__event__start_at', 'period__position'))
-        context['events'] = events
->>>>>>> msar
         return context
 
 class ReportEventMemberViewSelf(ReportEventMemberView):

@@ -15,12 +15,8 @@ from rules.contrib.views import PermissionRequiredMixin
 from dynamic_preferences.registries import global_preferences_registry
 
 from main.lib.gcal import get_gcal_manager
-<<<<<<< origin/main
-from main.models import DoAvailable, Member, Event, Participant, Period
+from main.models import DoAvailable, Member, MemberStatusType, Event, Participant, Period
 from main.models.event import every_username, leader_parts
-=======
-from main.models import Member, MemberStatusType, Event, Participant, Period
->>>>>>> msar
 from main.views.api_views import EventFilter
 from main.views.member_views import MemberStatusTypeMixin
 from main import tasks
@@ -94,14 +90,11 @@ class EventDetailView(PermissionRequiredMixin, generic.DetailView):
                       for text, member_id in leader_parts(event.leaders, every_username())]
 
         context['leaders'] = result
-<<<<<<< origin/main
         context['current_do'] = DoAvailable.current_scheduled_do()
         context['esb_spreadsheet_url'] = (
             global_preferences_registry.manager()['general__esb_spreadsheet_url'])
-=======
         context['statuses'] = [t.short for t in
             MemberStatusType.displayed.all().order_by('position')]
->>>>>>> msar
         return context
 
     def post(self, request, *args, **kwargs):

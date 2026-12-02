@@ -8,7 +8,6 @@ on:
   push:
     branches:
       - main
-      - msar
   workflow_dispatch:
 
 env:
@@ -19,10 +18,10 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v2
 
       - name: Set up Python version
-        uses: actions/setup-python@v7
+        uses: actions/setup-python@v1
         with:
           python-version: '3.13'
 
@@ -43,11 +42,7 @@ jobs:
       # Optional: Add step to run tests here (PyTest, Django test suites, etc.)
 
       - name: Upload artifact for deployment jobs
-<<<<<<< origin/main
         uses: actions/upload-artifact@v4
-=======
-        uses: actions/upload-artifact@v7
->>>>>>> msar
         with:
           name: python-dev-app
           include-hidden-files: true
@@ -64,11 +59,7 @@ jobs:
 
     steps:
       - name: Download artifact from build job
-<<<<<<< origin/main
         uses: actions/download-artifact@v4
-=======
-        uses: actions/download-artifact@v8
->>>>>>> msar
         with:
           name: python-dev-app
           path: .

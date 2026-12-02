@@ -60,11 +60,6 @@
     "value": "bamru_net.settings"
   },
   {
-    "name": "EXTRA_INSTALLED_APPS",
-    "slotSetting": false,
-    "value": "bamru_static"
-  },
-  {
     "name": "JAVASCRIPT_DSN",
     "slotSetting": false,
     "value": "X_SECRET_X"
@@ -73,6 +68,21 @@
     "name": "LOG_ROOT",
     "slotSetting": false,
     "value": "/home/LogFiles"
+  },
+  {
+    "name": "MAILGUN_API_KEY",
+    "slotSetting": false,
+    "value": "X_SECRET_X"
+  },
+  {
+    "name": "MAILGUN_EMAIL_FROM",
+    "slotSetting": false,
+    "value": "X_SECRET_X"
+  },
+  {
+    "name": "MAILGUN_WEBHOOK_SECRET",
+    "slotSetting": false,
+    "value": "X_SECRET_X"
   },
   {
     "name": "OTEL_EXPORTER_OTLP_ENDPOINT",

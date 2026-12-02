@@ -1,11 +1,5 @@
 from django.conf import settings
-<<<<<<< origin/main
-from django.contrib.auth.decorators import login_required
-from django.contrib.auth.mixins import LoginRequiredMixin
-from django.core.exceptions import PermissionDenied
 from django.db import connection, transaction
-=======
->>>>>>> msar
 from django.db.models import Prefetch
 from django import forms
 from django.forms import widgets
@@ -19,14 +13,10 @@ from django.utils import timezone
 from django.views import generic
 from rules.contrib.views import PermissionRequiredMixin
 
-<<<<<<< origin/main
 from main.lib import report_cache
 from main.lib.counting import member_latest
 from main.lib.report_settings import report_settings
-from main.models import Address, Cert, Email, EmergencyContact,Member, Phone, Unavailable
-=======
 from main.models import Address, Cert, Email, EmergencyContact, Member, MemberStatusType, Phone, Unavailable
->>>>>>> msar
 from main.views.file_views import download_file_helper
 
 from django.forms.widgets import HiddenInput, Select, Widget, SelectDateWidget
@@ -65,7 +55,6 @@ class MemberListView(PermissionRequiredMixin, MemberStatusTypeMixin, generic.Lis
         )
 
 
-<<<<<<< origin/main
 @contextmanager
 def _within(seconds):
     """On Postgres, the statements run inside have `seconds` between them, if
@@ -92,10 +81,7 @@ def _within(seconds):
         yield
 
 
-class MemberDetailView(LoginRequiredMixin, generic.DetailView):
-=======
 class MemberDetailView(PermissionRequiredMixin, generic.DetailView):
->>>>>>> msar
     model = Member
     template_name = 'member_detail.html'
     permission_required = 'main.view_member'
