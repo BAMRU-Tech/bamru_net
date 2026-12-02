@@ -15,6 +15,7 @@ import os
 import sentry_sdk
 from firebase_admin import initialize_app
 from dotenv import load_dotenv, find_dotenv
+from sentry_sdk.integrations.django import DjangoIntegration
 from sentry_sdk.integrations.logging import LoggingIntegration
 
 
@@ -80,7 +81,8 @@ INSTALLED_APPS = [
     'simple_history',
     'social_django',
     'storages',
-    ] + [e.strip() for e in os.environ['EXTRA_INSTALLED_APPS'].split(',')] + [
+    # The unit's logo and icons: bamru_static, msar_static or scv_static.
+    ] + [e.strip() for e in os.environ.get('EXTRA_INSTALLED_APPS', 'bamru_static').split(',')] + [
     'main',
     'main.templatetags.filters',
     'django.contrib.admin',  # Must be after main for templates
@@ -147,7 +149,7 @@ TEMPLATES = [
 
 WSGI_APPLICATION = 'bamru_net.wsgi.application'
 
-if strtobool(os.environ.get("ENABLE_SECURE_PROXY_SSL_HEADER", "False")):
+if strtobool(os.environ.get("ENABLE_SECURE_PROXY_SSL_HEADER", "True")):
     SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
 
 # Database
@@ -288,8 +290,12 @@ if strtobool(os.environ.get('USE_SENTRY', 'False')) or strtobool(os.environ.get(
         dsn=os.environ.get('SENTRY_DSN') or os.environ['RAVEN_DSN'],
         release=RELEASE,
         enable_logs=True,
+        # The share of requests traced (1.0 all, 0 none) and the lowest level of log sent.
+        traces_sample_rate=float(os.environ.get('SENTRY_TRACES_SAMPLE_RATE', '1.0')),
         integrations=[
-            LoggingIntegration(sentry_logs_level=logging.WARNING),
+            LoggingIntegration(sentry_logs_level=logging.getLevelNamesMapping()[
+                os.environ.get('SENTRY_LOGS_LEVEL', 'INFO')]),
+            DjangoIntegration(middleware_spans=True, signals_spans=True, cache_spans=True),
         ],
         # Add data like request headers and IP for users;
         # see https://docs.sentry.io/platforms/python/data-management/data-collected/ for more info
@@ -306,8 +312,8 @@ SITE_URL = '{}://{}'.format(os.environ.get('DJANGO_SCHEMA', 'https'), HOSTNAME)
 DJANGO_TWILIO_FORGERY_PROTECTION=False
 
 
-ANYMAIL = {'WEBHOOK_SECRET': os.environ['ANYMAIL_WEBHOOK_SECRET']}
-DEFAULT_FROM_EMAIL = os.environ['EMAIL_FROM']
+ANYMAIL = {'WEBHOOK_SECRET': os.environ.get('ANYMAIL_WEBHOOK_SECRET') or os.environ['MAILGUN_WEBHOOK_SECRET']}
+DEFAULT_FROM_EMAIL = os.environ.get('EMAIL_FROM') or os.environ['MAILGUN_EMAIL_FROM']
 if os.environ.get('MESSAGE_FILE_PATH'):
     EMAIL_BACKEND = 'django.core.mail.backends.filebased.EmailBackend'
     EMAIL_FILE_PATH = os.environ['MESSAGE_FILE_PATH']
