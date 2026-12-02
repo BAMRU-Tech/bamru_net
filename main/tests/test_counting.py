@@ -1432,7 +1432,7 @@ class CountedAgainstTheRulesTestCase(ActivityTestCase):
                     hours[event.type][day] += h
                 if mine:
                     own_events[event.type][event.id] = timezone.localtime(event.start_at).date()
-            if p.member.status not in Member.GUESTS and not ahc:
+            if not p.member.status.is_guest and not ahc:
                 days = {day for day in days if day >= joined.get(p.member_id, date.max)}
                 unit_days[event.type].update(days)
                 if any(day <= today for day in days):

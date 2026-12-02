@@ -3,7 +3,7 @@ from datetime import UTC, datetime, timedelta
 from django.test import TestCase
 from model_mommy import mommy
 
-from main.models import Member, Participant
+from main.models import Member, MemberStatusType, Participant
 
 
 class ActivitySummaryParticipantsTestCase(TestCase):
@@ -24,9 +24,9 @@ class ActivitySummaryParticipantsTestCase(TestCase):
 
     @classmethod
     def setUpTestData(cls):
-        cls.user = mommy.make(Member, status='T')
-        member_a = mommy.make(Member, status='TM')
-        member_b = mommy.make(Member, status='TM')
+        cls.user = mommy.make(Member, status=MemberStatusType.objects.get(short='T'))
+        member_a = mommy.make(Member, status=MemberStatusType.objects.get(short='TM'))
+        member_b = mommy.make(Member, status=MemberStatusType.objects.get(short='TM'))
         for day in (1, 2, 3):
             cls.attend(member_a, 'training', day)
         cls.attend(member_a, 'meeting', 4)

@@ -120,7 +120,7 @@ class ActivitySummaryTestCase(TestCase):
     @classmethod
     def make_member(cls, last_name, status, event_at=None):
         """Create a member, with two hours at an event if event_at is given."""
-        member = mommy.make(Member, status=status, last_name=last_name)
+        member = mommy.make(Member, status=MemberStatusType.objects.get(short=status), last_name=last_name)
         if event_at:
             mommy.make(Participant, member=member,
                        period__event__type='training',
@@ -130,7 +130,7 @@ class ActivitySummaryTestCase(TestCase):
 
     @classmethod
     def setUpTestData(cls):
-        cls.user = mommy.make(Member, status='T')
+        cls.user = mommy.make(Member, status=MemberStatusType.objects.get(short='T'))
         cls.make_member('CurrentWithHours', 'TM', cls.IN_PERIOD)
         cls.make_member('CurrentWithEarlierEvent', 'TM', cls.BEFORE_PERIOD)
         cls.make_member('CurrentWithLaterEvent', 'T', cls.AFTER_PERIOD)

@@ -79,7 +79,8 @@ class ReportEventView(BaseReportView):
         # (G, GA, GN) are not listed.
         members = list(
             Member.objects
-            .exclude(status__in=Member.GUESTS)
+            .select_related('status')
+            .exclude(status__is_guest=True)
             .annotate(first_participated_at=Min(
                 'participant__period__event__start_at')))
         events = (Event.objects
@@ -131,7 +132,7 @@ class ReportEventView(BaseReportView):
                         member_table[pid][event_index] += hours
 
         def is_current_member_who_had_participated_by_period_end(member):
-            return (member.status in Member.CURRENT_MEMBERS
+            return (member.is_current
                     and member.first_participated_at is not None
                     and member.first_participated_at <= end)
 

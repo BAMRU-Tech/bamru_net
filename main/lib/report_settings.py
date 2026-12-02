@@ -22,7 +22,7 @@ from django.core.signals import setting_changed
 from django.dispatch import receiver
 
 from main.lib.charts import MAX_MEASURES, MAX_VIEWS
-from main.models import Member
+from main.models import MemberStatusType
 
 
 def _above_zero(value, report_settings):
@@ -67,11 +67,10 @@ def _no_limit_or_up_to_20_seconds(value, report_settings):
 
 
 def _member_statuses(value, report_settings):
-    # Not a guest's, as guests are not counted with members; nor a no-contact status, whose name the reports never
-    # show (Member.NO_CONTACT), as the status chart names each status banded.
-    statuses = [code for code, _ in Member.TYPES if code not in Member.GUESTS and code not in Member.NO_CONTACT]
-    fits = 1 <= len(value) <= MAX_MEASURES and len(set(value)) == len(value) and set(value) <= set(statuses)
-    return None if fits else 'is 1 to {} statuses of members, each once, of {}'.format(MAX_MEASURES, ', '.join(statuses))
+    # Codes of MemberStatusType. Which are members' statuses is the unit's own data, read when the reports run
+    # (statuses_named), not at start-up, which also runs before migrate.
+    fits = 1 <= len(value) <= MAX_MEASURES and len(set(value)) == len(value)
+    return None if fits else 'is 1 to {} status codes, each once'.format(MAX_MEASURES)
 
 
 def _escape_unsafe(letter):
@@ -246,8 +245,8 @@ class ReportSettings:
     # empty years cuts off what came before it, as a stray early record, not the start of the records.
     STRAY_BEFORE: int = _rule(3, check=_above_zero)
     # The statuses the status chart gives a band of their own, newest first, as they are drawn lightest: one to
-    # four codes of Member.TYPES, as the chart has four steps of blue, and not a guest's or a no-contact one's.
-    # Any other is Other.
+    # four codes, as the chart has four steps of blue. Any other status is Other, and so is one of these that is
+    # not a member's status here (statuses_named).
     BANDED_STATUSES: tuple[str, ...] = _rule(('T', 'FM', 'TM'), check=_member_statuses)
     # The year from which most operations have their times logged: what the unit report reads from those times
     # (whether an operation ran, who went) is grey before it.
@@ -354,6 +353,15 @@ def _read(setting):
         if len(given) == before:        # a default refused whatever a team gives: a fault here, not theirs
             raise ImproperlyConfigured('ReportSettings refuses its own defaults: {}'.format(wrong))
 
+
+
+def statuses_named(codes):
+    """Of these status codes, those of members' statuses here, each with its
+    name, in the order given: {code: name}. A guest's or a no-contact
+    status, or a code the unit does not have, is left out, so that the
+    reports never name it."""
+    names = dict(MemberStatusType.objects.filter(is_guest=False, is_no_contact=False).values_list('short', 'long'))
+    return {code: names[code] for code in codes if code in names}
 
 @cache
 def report_settings():

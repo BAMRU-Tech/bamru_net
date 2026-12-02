@@ -63,7 +63,7 @@ from django.template.defaultfilters import pluralize
 from django.utils import timezone
 
 from main.lib.report_settings import report_settings
-from main.models import Cert, DoAvailable, Event, Member, Message, Participant, Period
+from main.models import Cert, DoAvailable, Event, Message, Participant, Period
 from main.models.event import every_username, members_named
 
 # In the order they are shown.
@@ -469,7 +469,7 @@ def records_from(now):
     for years ahead or time typed into a year long gone among them, moves
     nothing. None with no records. One query, which a report makes once, and
     a second for a year whose only time is in doubt (_years_counted)."""
-    timed = Participant.objects.filter(HAS_TIME, period__event=OuterRef('pk')).exclude(member__status__in=Member.GUESTS)
+    timed = Participant.objects.filter(HAS_TIME, period__event=OuterRef('pk')).exclude(member__status__is_guest=True)
     # Time that began in its event's year or later and was all logged by the end of today surely counts a day
     # of that year or later, the fullest or, for time too long to be right, its first: no later than today.
     # Other time may count none (_years_counted).
@@ -512,7 +512,7 @@ def _years_counted(years, now):
     first = local_midnight(date(min(years), 1, 1), tz) if min(years) > EARLIEST.year else EARLIEST
     last = local_midnight(date(max(years) + 1, 1, 1), tz) if max(years) < date.max.year else now
     begun = reported_events().filter(start_at__gte=first, start_at__lt=last, start_at__lte=now)
-    entries = (Participant.objects.filter(HAS_TIME, period__event__in=begun).exclude(member__status__in=Member.GUESTS)
+    entries = (Participant.objects.filter(HAS_TIME, period__event__in=begun).exclude(member__status__is_guest=True)
                .values_list('period__event__start_at', 'en_route_at', 'return_home_at', 'signed_in_at',
                             'signed_out_at'))
     counted = set()
@@ -541,7 +541,7 @@ def endorsements(today):
             Cert.objects.filter(Q(earned_on__lte=today) | Q(earned_on__isnull=True),
                                 subtype__type__name=rules.ENDORSEMENTS,
                                 subtype__name__in={rules.JOINED_ENDORSEMENT, *rules.PROMOTIONS, *rules.BANDED_STATUSES})
-            .exclude(member__status__in=Member.GUESTS)
+            .exclude(member__status__is_guest=True)
             .values_list('member_id', 'subtype__name', 'earned_on', 'comment')):
         bound = False
         if earned is None:
@@ -578,7 +578,7 @@ def joined_on(now, since, endorsed=None):
     first = {}                           # member without the endorsement -> their first day at a training or operation
     rows = list(Participant.objects.filter(HAS_TIME, period__event__in=reported_events(since).filter(
                     type__in=('training', 'operation')))
-                .exclude(member__status__in=Member.GUESTS).exclude(member_id__in=list(on)).order_by(*ENTRY_ORDER)
+                .exclude(member__status__is_guest=True).exclude(member_id__in=list(on)).order_by(*ENTRY_ORDER)
                 .values_list('member_id', 'period__event__start_at', 'en_route_at', 'return_home_at', 'signed_in_at',
                              'signed_out_at'))
     for (member_id, *_), time in zip(rows, unit_time(rows, now, since, tz=tz)):
@@ -644,7 +644,7 @@ def unit_ops(now, since, joining):
     on_day = op_days(events, now)
     attended = {}                        # (member, period) -> UnitOp
     for period_id, event_type, member_id, in_field in (
-            Participant.objects.filter(ANY_TIME, period__event__in=events).exclude(member__status__in=Member.GUESTS)
+            Participant.objects.filter(ANY_TIME, period__event__in=events).exclude(member__status__is_guest=True)
             .annotate(in_field=ExpressionWrapper(IN_FIELD, output_field=BooleanField()))
             .values_list('period_id', 'period__event__type', 'member_id', 'in_field')):
         if period_id in on_day and joining.member_on(member_id, on_day[period_id]):
@@ -678,7 +678,7 @@ def unit_since(first, until, since):
                 .filter(HAS_TIME, IN_FIELD, period__event__in=reported_events(since))
                 .filter(Q(en_route_at__gte=earliest) | Q(signed_in_at__gte=earliest)
                         | Q(period__event__start_at__gte=start))
-                .exclude(member__status__in=Member.GUESTS).order_by(*ENTRY_ORDER)
+                .exclude(member__status__is_guest=True).order_by(*ENTRY_ORDER)
                 .values_list('member_id', 'period__event__start_at', 'en_route_at', 'return_home_at', 'signed_in_at',
                              'signed_out_at', 'period__event_id', 'period__event__type'))
     joining = joined_on(until, since)
@@ -714,7 +714,7 @@ def departure_entries(until, since, joining, operations=None):
     rows = (Participant.objects
             .filter(IN_FIELD, period__event__type='operation', en_route_at__lt=end_of_today(until),
                     period__event__in=reported_events(since).filter(start_at__lte=until))
-            .exclude(member__status__in=Member.GUESTS))
+            .exclude(member__status__is_guest=True))
     if operations is not None:
         rows = rows.filter(period__event_id__in=operations)
     departed = (Departure(*row) for row in rows.values_list('period__event_id', 'member_id', 'ol',
@@ -736,7 +736,7 @@ def operations_that_ran(until, operations, since):
     rows = list(Participant.objects
                 .filter(HAS_TIME, IN_FIELD, period__event__type='operation', period__event__in=reported_events(since),
                         period__event_id__in=operations)
-                .exclude(member__status__in=Member.GUESTS).order_by(*ENTRY_ORDER)
+                .exclude(member__status__is_guest=True).order_by(*ENTRY_ORDER)
                 .values_list('member_id', 'period__event__start_at', 'en_route_at', 'return_home_at', 'signed_in_at',
                              'signed_out_at', 'period__event_id'))
     ran = {row[-1] for row, time in zip(rows, unit_time(rows, until, since, joining, tz)) if time.hours}
@@ -1188,7 +1188,7 @@ def activity_rows(member, now, entries, since, hours=None, unit=None):
     if not involved:
         return None
     first = min(involved)
-    last = today if member.status in Member.CURRENT_MEMBERS else max(involved)
+    last = today if member.is_current else max(involved)
     # The unit's days matter only from the member's first day on; any before it are not counted.
     active, unit, unit_op_days = (unit() if callable(unit) else unit) or unit_since(first, now, since)
     # A day the member attended is a unit active day for them, as AHC when
