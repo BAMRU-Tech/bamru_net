@@ -19,15 +19,72 @@ from simple_history.models import HistoricalRecords
 import logging
 logger = logging.getLogger(__name__)
 
+
+class DisplayMemberStatusTypeManager(models.Manager):
+    def get_queryset(self):
+        return super().get_queryset().filter(
+            is_display=True)
+
+class MemberStatusType(BasePositionModel):
+    objects = models.Manager() 
+    displayed = DisplayMemberStatusTypeManager()
+
+    short = models.CharField(max_length=255)
+    long = models.CharField(max_length=255)
+    is_current = models.BooleanField(default=True) # member
+    is_available = models.BooleanField(default=True) # page for callouts
+    is_pro_eligible = models.BooleanField(default=True)
+    is_do_eligible = models.BooleanField(default=True) # can serve DO shifts
+    is_patrol_eligible = models.BooleanField(default=False) # Shows in patrol list
+    is_patrol_expected = models.BooleanField(default=False) # Gets patrol signup reminders
+    is_display = models.BooleanField(default=True) # show on site
+    is_default = models.BooleanField(default=False) # Create new users with this type
+    color = models.CharField(max_length=15, default=None, blank=True, null=True) # display color in calendar
+
+    def __str__(self):
+        return self.short
+
+
 class CustomUserManager(BaseUserManager):
     """Allows username to be case insensitive."""
     def get_by_natural_key(self, username):
         case_insensitive_username_field = '{}__iexact'.format(self.model.USERNAME_FIELD)
         return self.get(**{case_insensitive_username_field: username})
 
+    def create_user(self, username, first_name, last_name, password):
+        user = self.model(
+            username=username,
+            first_name=first_name,
+            last_name=last_name,
+            password=password,
+        )
+        user.set_password(password)
+        user.save(using=self._db)
+        return user
+
+    def create_superuser(self, username, first_name, last_name, password):
+        user = self.create_user(
+            username=username,
+            first_name=first_name,
+            last_name=last_name,
+            password=password,
+        )
+        user.is_admin = True
+        user.is_staff = True
+        user.is_superuser = True
+        user.status = MemberStatusType.objects.filter(is_current=True).first()
+        user.save(using=self._db)
+        return user
+
 class CurrentMemberManager(models.Manager):
     def get_queryset(self):
-        return super().get_queryset().filter(status__in=Member.CURRENT_MEMBERS)
+        return super().get_queryset().select_related('status').filter(
+            status__is_current=True)
+
+class AvailableMemberManager(models.Manager):
+    def get_queryset(self):
+        return super().get_queryset().select_related('status').filter(
+            status__is_available=True)
 
 class Member(AbstractBaseUser, PermissionsMixin, BaseModel):
     USERNAME_FIELD = 'username'
@@ -35,7 +92,9 @@ class Member(AbstractBaseUser, PermissionsMixin, BaseModel):
     REQUIRED_FIELDS = ['first_name', 'last_name']
     objects = CustomUserManager()
     members = CurrentMemberManager()
+    available = AvailableMemberManager()
     
+<<<<<<< origin/main
     TYPES = (
         ('TM', 'Technical Member'),
         ('FM', 'Field Member'),
@@ -58,11 +117,13 @@ class Member(AbstractBaseUser, PermissionsMixin, BaseModel):
     AVAILABLE_MEMBERS = ('TM', 'FM', 'T', 'S')         # Available for operations
     PRO_MEMBERS = ('TM', 'FM', 'T', 'S')               # Available for pro-deals
     DO_SHIFT_MEMBERS = ('TM', 'FM', 'T', 'S')          # Notify for DO shift changes
+=======
+>>>>>>> msar
     first_name = models.CharField(max_length=255)
     last_name = models.CharField(max_length=255)
     username = models.CharField(max_length=255, unique=True)
     profile_email = models.CharField(max_length=255, blank=True, null=True)
-    status = models.CharField(choices=TYPES, max_length=255, blank=True)
+    status = models.ForeignKey(MemberStatusType, on_delete=models.PROTECT, null=True)
     dl = models.CharField(max_length=255, blank=True, null=True)
     ham = models.CharField(max_length=255, blank=True, null=True)
     v9 = models.CharField(max_length=255, blank=True, null=True)
@@ -85,11 +146,10 @@ class Member(AbstractBaseUser, PermissionsMixin, BaseModel):
 
     @property
     def status_order(self):
-        """ Return int, lowest value is TM, follows order in Member.TYPES """
-        for statusTuple in Member.TYPES:
-            if statusTuple[0] == self.status:
-                return Member.TYPES.index(statusTuple)
-        return len(Member.TYPES)
+        """ Returns value that can be used to sort by status field. """
+        if not self.status:
+            return 0
+        return self.status.position
 
     @property
     def roles(self):
@@ -101,9 +161,11 @@ class Member(AbstractBaseUser, PermissionsMixin, BaseModel):
     @property
     def classic_roles(self):
         """ Return string, list of ordered roles combined with status"""
-        roles = [r.role for r in self.role_set.all()] + [self.status]
-        types = [r[0] for r in Role.TYPES] + list(Member.CURRENT_MEMBERS)
+        roles = [r.role for r in self.role_set.all()]
+        types = [r[0] for r in Role.TYPES]
         result = [r for r in types if r in roles]
+        if self.status:
+            result += [self.status.short]
         return ' '.join(result)
 
     @property
@@ -204,6 +266,32 @@ class Member(AbstractBaseUser, PermissionsMixin, BaseModel):
                 DoAvailable.objects.filter(
                     assigned=True, member=self,
                     year=plan_year, quarter__lt=plan_quarter).count())
+
+    @property
+    def status_color(self):
+        if not self.status:
+            return None
+        return self.status.color
+
+    @property
+    def is_current(self):
+        return self.status and self.status.is_current
+
+    @property
+    def is_available(self):
+        return self.status and self.status.is_available
+
+    @property
+    def is_patrol_eligible(self):
+        return self.status and self.status.is_patrol_eligible
+
+    @property
+    def is_patrol_expected(self):
+        return self.status and self.status.is_patrol_expected
+
+    @property
+    def is_display(self):
+        return self.status and self.status.is_display
 
     @property
     def is_unavailable(self):

@@ -122,11 +122,11 @@
 {{ block.super }}
 <script>
 $(document).ready( function() {
-    var certUrl = '/api/certs/?member={{ member.id }}';
+    var certUrl = '{% url 'api:cert-list' %}?member={{ member.id }}';
     var table = $('#dTbl').DataTable( {
         dom: 'rtip',
         ajax: { url: certUrl,
-                dataSrc: '',
+                dataSrc: 'results',
         },
         paging:   false,
         info:     false,

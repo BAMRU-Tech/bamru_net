@@ -13,6 +13,12 @@ https://docs.djangoproject.com/en/2.0/ref/settings/
 import logging
 import os
 import sentry_sdk
+<<<<<<< origin/main
+=======
+from sentry_sdk.integrations.django import DjangoIntegration
+from firebase_admin import initialize_app
+
+>>>>>>> msar
 from dotenv import load_dotenv, find_dotenv
 from sentry_sdk.integrations.logging import LoggingIntegration
 
@@ -35,6 +41,16 @@ def strtobool(val: str) -> bool:
 
 
 load_dotenv(find_dotenv())
+
+# Replacement for version previously in distutils.util
+def strtobool(val: str) -> bool:
+    val = val.lower()
+    if val in ('y', 'yes', 't', 'true', 'on', '1'):
+        return True
+    elif val in ('n', 'no', 'f', 'false', 'off', '0'):
+        return False
+    else:
+        raise ValueError(f"Invalid truth value for {val!r}.")
 
 # Build paths inside the project like this: os.path.join(BASE_DIR, ...)
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -69,13 +85,17 @@ INSTALLED_APPS = [
     'django_q',
     'django_twilio',
     'dynamic_preferences',
+    "fcm_django",
     'imagekit',
     'oidc_provider',
     'rest_framework',
+    'rest_framework_api_key',
+    'rest_framework.authtoken',
     'rules.apps.AutodiscoverRulesConfig',
     'simple_history',
     'social_django',
     'storages',
+    ] + [e.strip() for e in os.environ['EXTRA_INSTALLED_APPS'].split(',')] + [
     'main',
     'main.templatetags.filters',
     'django.contrib.admin',  # Must be after main for templates
@@ -100,6 +120,11 @@ MIDDLEWARE = [
 ]
 
 REST_FRAMEWORK = {
+    'DEFAULT_AUTHENTICATION_CLASSES': [
+        'rest_framework.authentication.TokenAuthentication',
+        'rest_framework.authentication.SessionAuthentication',
+        'rest_framework.authentication.BasicAuthentication'
+    ],
     'DEFAULT_PERMISSION_CLASSES': (
         'rest_framework.permissions.IsAuthenticated',
     ),
@@ -108,7 +133,13 @@ REST_FRAMEWORK = {
         'rest_framework.filters.SearchFilter',
         'rest_framework.filters.OrderingFilter',
     ),
+<<<<<<< origin/main
     'DEFAULT_SCHEMA_CLASS': 'rest_framework.schemas.openapi.AutoSchema'
+=======
+    'DEFAULT_SCHEMA_CLASS': 'rest_framework.schemas.openapi.AutoSchema',
+    'DEFAULT_PAGINATION_CLASS': 'rest_framework.pagination.CursorPagination',
+    'PAGE_SIZE': 100,
+>>>>>>> msar
 }
 
 ROOT_URLCONF = 'bamru_net.urls'
@@ -134,9 +165,13 @@ TEMPLATES = [
 ]
 
 WSGI_APPLICATION = 'bamru_net.wsgi.application'
+<<<<<<< origin/main
 
 if strtobool(os.environ.get("ENABLE_SECURE_PROXY_SSL_HEADER", "False")):
     SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+=======
+SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+>>>>>>> msar
 
 # Database
 # https://docs.djangoproject.com/en/2.0/ref/settings/#databases
@@ -146,6 +181,9 @@ if os.environ.get('DJANGO_DB_USE_SQLITE'):
         'default': {
             'ENGINE': 'django.db.backends.sqlite3',
             'NAME': os.environ['DJANGO_DB_NAME'],
+            'OPTIONS': {
+                'timeout': 20, # Increase timeout to 20 seconds
+            },
         }
     }
 else:
@@ -263,6 +301,7 @@ LOGIN_REDIRECT_URL = '/'
 LOGOUT_REDIRECT_URL = '/'
 OIDC_USERINFO = 'main.oidc_provider_settings.userinfo'
 
+<<<<<<< origin/main
 RELEASE = os.environ.get('GIT_SHA', '0')
 
 # Config for Sentry.io logging
@@ -279,6 +318,34 @@ if strtobool(os.environ.get('USE_SENTRY', 'False')) or strtobool(os.environ.get(
         # Add data like request headers and IP for users;
         # see https://docs.sentry.io/platforms/python/data-management/data-collected/ for more info
         send_default_pii=True,
+=======
+# Raven config for Sentry.io logging
+RELEASE = os.environ.get('GIT_SHA', '0') # TODO raven.fetch_git_sha(os.path.abspath(BASE_DIR))
+if strtobool(os.environ.get('USE_RAVEN', 'False')):
+    sentry_sdk.init(
+        dsn=os.environ['RAVEN_DSN'],
+        release=RELEASE,
+
+        # Enable logs to be sent to Sentry
+        enable_logs=True,
+
+        # Set traces_sample_rate to 1.0 to capture 100%
+        # of transactions for Tracing.
+        # We recommend adjusting this value in production,
+        traces_sample_rate=1.0,
+
+        # Add data like request headers and IP for users;
+        # see https://docs.sentry.io/platforms/python/data-management/data-collected/ for more info
+        send_default_pii=True,
+
+        integrations=[
+            DjangoIntegration(
+                middleware_spans=True,
+                signals_spans=True,
+                cache_spans=True,
+            ),
+        ],
+>>>>>>> msar
     )
 JAVASCRIPT_DSN = os.environ.get('JAVASCRIPT_DSN','')
 
@@ -290,24 +357,35 @@ SITE_URL = '{}://{}'.format(os.environ.get('DJANGO_SCHEMA', 'https'), HOSTNAME)
 # Temporary fix for #128
 DJANGO_TWILIO_FORGERY_PROTECTION=False
 
+
+ANYMAIL = {'WEBHOOK_SECRET': os.environ['ANYMAIL_WEBHOOK_SECRET']}
+DEFAULT_FROM_EMAIL = os.environ['EMAIL_FROM']
 if os.environ.get('MESSAGE_FILE_PATH'):
     EMAIL_BACKEND = 'django.core.mail.backends.filebased.EmailBackend'
     EMAIL_FILE_PATH = os.environ['MESSAGE_FILE_PATH']
     SMS_FILE_PATH = EMAIL_FILE_PATH
-else:
+elif os.environ.get('MAILGUN_API_KEY'):
     EMAIL_BACKEND = "anymail.backends.mailgun.EmailBackend"
     SMS_FILE_PATH = None
+    ANYMAIL.update({
+        'MAILGUN_API_KEY': os.environ['MAILGUN_API_KEY'],
+        'MAILGUN_WEBHOOK_SIGNING_KEY': os.environ['MAILGUN_WEBHOOK_SIGNING_KEY'],
+    })
+elif os.environ.get('SENDINBLUE_API_KEY'):
+    EMAIL_BACKEND = "anymail.backends.sendinblue.EmailBackend"
+    SMS_FILE_PATH = None
+    ANYMAIL.update({
+        'SENDINBLUE_API_KEY': os.environ['SENDINBLUE_API_KEY']
+    })
+else:
+    SMS_FILE_PATH = None
 
-ANYMAIL = {
-    'WEBHOOK_SECRET': os.environ['MAILGUN_WEBHOOK_SECRET'],
-    'MAILGUN_API_KEY': os.environ['MAILGUN_API_KEY'],
-    'MAILGUN_WEBHOOK_SIGNING_KEY': os.environ['MAILGUN_WEBHOOK_SIGNING_KEY'],
-}
-MAILGUN_EMAIL_FROM = os.environ['MAILGUN_EMAIL_FROM']
-DEFAULT_FROM_EMAIL = os.environ['MAILGUN_EMAIL_FROM']
+GOOGLE_MAPS_API_KEY = os.environ.get('GOOGLE_MAPS_API_KEY', '')
 
 # Used for tests
 GOOGLE_CREDENTIALS_FILE = os.environ.get('GOOGLE_CREDENTIALS_FILE', '')
+
+EXPO_APP = True
 
 Q_CLUSTER = {
     'workers': 1,
@@ -355,6 +433,14 @@ LOGGING = {
             'handlers': ['console'],
             'propagate': False,
         },
+<<<<<<< origin/main
+=======
+        'opentelemetry': {
+            'level': 'ERROR',
+            'handlers': ['console'],
+            'propagate': False,
+        },
+>>>>>>> msar
         # Default runserver request logging
         'django.server': DEFAULT_LOGGING['loggers']['django.server'],
         # Project logging

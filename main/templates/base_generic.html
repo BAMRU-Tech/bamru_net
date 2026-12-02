@@ -28,7 +28,7 @@
     <link rel="stylesheet" href="https://stackpath.bootstrapcdn.com/bootstrap/4.1.3/css/bootstrap.min.css" integrity="sha384-MCw98/SFnGE8fJT3GXwEOngsV7Zt27NXFoaoApmYm81iuXoPkFOJwJ8ERdknLPMO" crossorigin="anonymous">
     {% endblock css %}
 
-    <title>{% block title %}BAMRU.net{% endblock title %}</title>
+    <title>{% block title %}{{ TITLE_HEADING }}{% endblock title %}</title>
 
   </head>
 
@@ -164,7 +164,7 @@
                 }
                 return '';
             }
-            return '<a href="/member/{{ member.id }}/certs/' + row.id + '/download/' + file + '" target="_blank">' + file + '</a>'
+            return '<a href="{% url 'home' %}certs/' + row.id + '/download/" target="_blank">' + file + '</a>'
         }
         return data
     }
@@ -172,7 +172,7 @@
     </script>
 
     <div class="container-fluid">
-      {% include 'navbar.html' %}
+      {% block navbar %}{% include 'navbar.html' %}{% endblock navbar %}
       <nav class="navbar navbar-expand-sm text-primary subhead">
         {% block subheader %}{% endblock subheader %}
       </nav>
@@ -181,20 +181,6 @@
       
       {% block content %}{% endblock content %}
     </div>
-    
-    {% comment FIXME: overlaps with datatables nowrap %}
-    <footer class="footer">
-      <div class="container text-center">
-        <p />
-        <p />
-        <p />
-        <a href="https://github.com/BAMRU-Tech/bamru_net/issues" target="_blank">
-          General help</a>
-        | <a href="mailto:tech_discussion@bamru.org">BAMRU internal help</a>
-        | <small>{{RELEASE}}</small>
-      </div>
-    </footer>
-    {% endcomment %}
-    
+
   </body>
 </html>

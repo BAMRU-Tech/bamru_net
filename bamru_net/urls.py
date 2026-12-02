@@ -21,23 +21,41 @@ from django.contrib.auth import views as auth_views
 from django.urls import include, path, re_path
 from main import views
 
+<<<<<<< origin/main
 from rest_framework import routers
 from rest_framework.documentation import include_docs_urls
 from rest_framework.schemas import openapi
+=======
+import rest_framework.authtoken.views
+from rest_framework.schemas import get_schema_view
+from rest_framework_extensions import routers
+>>>>>>> msar
 
-router = routers.DefaultRouter()
+router = routers.ExtendedDefaultRouter()
 router.register(r'events', views.EventViewSet, basename='event')
 router.register(r'periods', views.PeriodViewSet)
 router.register(r'participants', views.ParticipantViewSet)
-router.register(r'members', views.MemberViewSet)
+router.register(r'patrols', views.PatrolViewSet)
+router.register(r'member_status_types', views.MemberStatusTypeViewSet)
+router.register(r'members', views.MemberViewSet, basename='member')
 router.register(r'member_certs', views.MemberCertViewSet, basename='member-cert')
 router.register(r'certs', views.CertViewSet)
-router.register(r'availability', views.ApiUnavailableViewSet)
-router.register(r'do', views.DoViewSet)
+router.register(r'availability', views.ApiUnavailableViewSet, basename='member-unavailable')
+router.register(r'do', views.DoViewSet, basename='do')
 router.register(r'member_availability', views.MemberUnavailableViewSet, basename='member-availability')
 router.register(r'photos', views.MemberPhotoViewSet)
+router.register(r'files', views.DataFileViewSet)
 router.register(r'messages', views.MessageViewSet)
 router.register(r'inbound_sms', views.InboundSmsViewSet)
+router.register(r'event_notifications', views.EventNotificationsAvailableViewSet, basename='event_notification')
+router.register(r'radio_channels', views.RadioChannelsAvailableViewSet, basename='radio_channel')
+router.register(r'operation_types', views.OperationTypesAvailableViewSet, basename='operation_type')
+router.register(r'callout_responses', views.CalloutResponseOptionViewSet, basename='callout_response')
+callouts_router = router.register(r'callouts', views.CalloutViewSet, basename='callout')
+callouts_router.register(r'log', views.CalloutLogViewSet, basename='callout-log', parents_query_lookups=['event'])
+router.register(r'announcement/log', views.AnnouncementLogViewSet, basename='announcemnt-log')
+router.register(r'access_codes', views.AccessCodeViewSet, basename='access_codes')
+router.register('devices', views.FCMDeviceAuthorizedViewSet)
 
 
 urlpatterns = [
@@ -46,12 +64,13 @@ urlpatterns = [
     path('event/', views.EventListView.as_view(), name='event_list'),
     path('event/published/', views.EventPublishedListView.as_view()),
     path('event/<int:pk>/', views.EventDetailView.as_view(), name='event_detail'),
-    path('event/add', views.EventCreateView.as_view(), name='event_add'),
+    path('event/add/', views.EventCreateView.as_view(), name='event_add'),
     path('event/<int:pk>/edit/', views.EventUpdateView.as_view(), name='event_update'),
     path('event/<int:pk>/period/add/',
          views.EventPeriodAddView.as_view(), name='event_period_add'),
     path('event/<int:event_id>/messages/', views.MessageEventView.as_view(),
          name='message_event'),
+    path('event/calendar/', views.EventCalendarView.as_view(), name='event_calendar'),
 
     path('event/participant/add/<int:period>/',
          views.PeriodParticipantCreateView.as_view(), name='period_participant_add'),
@@ -79,8 +98,12 @@ urlpatterns = [
     path('cert/', views.CertListView.as_view(), name='cert_list'),
     path('member/<int:pk>/certs/', views.MemberCertListView.as_view(),
          name='member_cert_list'),
-    path('member/<int:member>/certs/new', views.CertCreateView.as_view(),
+    path('member/<int:member>/certs/new/', views.CertCreateView.as_view(),
          name='member_cert_new'),
+    path('certs/new/', views.CertBulkCreateMemberView.as_view(),
+         name='cert_bulk_new'),
+    path('certs/new2/', views.CertBulkCreateView.as_view(),
+         name='cert_bulk_new2'),
     path('certs/<int:pk>/edit/',
          views.CertEditView.as_view(), name='cert_edit'),
     path('member/<int:member>/certs/<int:cert>/download/<path:name>',
@@ -108,6 +131,10 @@ urlpatterns = [
 
     path('action/become_do/', views.ActionBecomeDo.as_view(), name='action_become_do'),
 
+    path('desk/callout/', views.DeskCalloutListView.as_view(), name='desk_callout_list'),
+    path('desk/callout/add', views.DeskCalloutCreateView.as_view(), name='desk_callout_add'),
+    path('desk/callout/<int:pk>/', views.DeskCalloutDetailView.as_view(), name='desk_callout_detail'),
+    path('desk/callout/<int:pk>/edit/', views.DeskCalloutUpdateView.as_view(), name='desk_callout_update'),
     
     # Message Webhook and Responses
     path('unauth_rsvp/<slug:token>/<slug:rsvp>/', views.unauth_rsvp, name='unauth_rsvp'),
@@ -115,10 +142,27 @@ urlpatterns = [
     path('webhooks/sms_callback/', views.sms_callback, name='sms_callback'),
     path('webhooks/sms/', views.sms, name='sms'),
 
+<<<<<<< origin/main
     re_path(r'^api/', include(router.urls)),
     re_path(r'^api-auth/', include('rest_framework.urls', namespace='rest_framework')),
     # pass generator_class to work around rest_framework bug where coreapi schema generator is the default even if coreapi is not installed/working
     re_path(r'^api-docs/', include_docs_urls(title='BAMRU API', generator_class=openapi.SchemaGenerator)),
+=======
+    path('remote/server/', views.ServerTestView.as_view(), name='remote_server'),
+    path('remote/callout-created/', views.RemoteCalloutCreatedView.as_view(), name='remote_created'),
+    path('remote/callout-log/', views.RemoteCalloutLogView.as_view(), name='remote_log'),
+    path('remote/callout-resolved/', views.RemoteCalloutResolvedView.as_view(), name='remote_resolved'),
+
+    re_path(r'^api/', include((router.urls, 'api'))),
+    re_path(r'^api-auth/', include('rest_framework.urls', namespace='rest_framework')),
+    path('api-token-auth/', rest_framework.authtoken.views.obtain_auth_token),
+
+    path('openapi/', get_schema_view(
+        title="Project API",
+        description="API schema description",
+        version="1.0.0"
+    ), name='openapi-schema'),
+>>>>>>> msar
 
     path('admin/', admin.site.urls),
 
@@ -151,7 +195,11 @@ urlpatterns = [
     path('reports/roster/BAMRU-<str:roster_type>', views.ReportRosterView.as_view()),
     # The two activity reports come before activity-<type>, which would take their paths as types.
     path('reports/activity-member/<int:pk>/', views.ReportEventMemberView.as_view(), name='report_activity_member'),
+<<<<<<< origin/main
     path('reports/activity-unit/', views.ReportUnitActivityView.as_view(), name='report_activity_unit'),
+=======
+    path('reports/activity-member/me/', views.ReportEventMemberViewSelf.as_view(), name='report_activity_member'),
+>>>>>>> msar
     path('reports/activity-<str:activity_type>/', views.ReportEventView.as_view(), name='report_activity'),
     path('reports/event/errors/', views.ReportEventErrorsView.as_view(), name='report_event_errors'),
     path('reports/cert/expire/', views.CertExpireView.as_view(), name='report_cert_expire'),
