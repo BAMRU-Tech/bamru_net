@@ -37,7 +37,8 @@ def create_status(apps, schema_editor):
         m.status_fk = MemberStatusType.objects.get(short=m.status)
         m.save()
     for m in HistoricalMember.objects.all():
-        m.status_fk = MemberStatusType.objects.get(short=m.status)
+        # A history row with a blank status keeps none.
+        m.status_fk = MemberStatusType.objects.get(short=m.status) if m.status else None
         m.save()
 
 class Migration(migrations.Migration):
