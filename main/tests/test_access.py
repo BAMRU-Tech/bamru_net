@@ -75,3 +75,11 @@ class AccessTestCase(MemberTestMixin, TestCase):
         for url in self.event_urls:
             response = self.client.get(url)
             self.assertEqual(response.status_code, 200, url)
+
+    def test_alum(self):
+        # An alum, or anyone else who is not a current member, is refused every page, the reports included.
+        self.client.force_login(Member.objects.create(first_name='Al', last_name='Alum', username='al',
+                                                      status=MemberStatusType.objects.get(short='MA')))
+        for url in self.urls + self.all_urls + ['/reports/', '/reports/activity-unit/']:
+            response = self.client.get(url)
+            self.assertEqual(response.status_code, 403, url)

@@ -1,4 +1,3 @@
-from django.contrib.auth.mixins import LoginRequiredMixin
 from django.db.models import F, Min
 from django.http import HttpResponse, Http404
 from django.template import loader
@@ -207,8 +206,9 @@ class ReportEventMemberView(PermissionRequiredMixin, generic.DetailView):
 
 # Every figure of every chart is in the page, which compresses to a few per cent of its size.
 @method_decorator(gzip_page, name='dispatch')
-class ReportUnitActivityView(LoginRequiredMixin, generic.TemplateView):
+class ReportUnitActivityView(PermissionRequiredMixin, generic.TemplateView):
     template_name = 'reports/activity-unit.html'
+    permission_required = 'main.view_report'
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)

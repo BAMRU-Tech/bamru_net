@@ -6,6 +6,8 @@ import unittest
 
 from django.conf import settings
 from django.core import mail
+from django.core.cache import cache
+from django.core.exceptions import ValidationError
 from django.test import Client, TestCase
 from django.test.utils import override_settings
 from django.urls import reverse
@@ -133,6 +135,29 @@ class OutgoingSmsTestCase(TestCase):
         # Make sure it's now marked as delivered
         sms = OutboundSms.objects.get(id=sms_id)
         self.assertEqual(sms.delivered, True)
+
+
+@override_settings(EMAIL_BACKEND='anymail.backends.test.EmailBackend')
+class PageSubjectTestCase(TestCase):
+    def test_the_unit_sets_the_subject_of_a_page_sent_by_email(self):
+        # Malibu's subject by default; BAMRU's is its own value of general__page_subject. The preference is cached,
+        # which outlasts the test's own transaction.
+        self.addCleanup(cache.clear)
+        for page_subject, subject in ((None, 'BAMRU.net: Page [{}]'),
+                                      ('BAMRU.net page [{time_slug}]', 'BAMRU.net page [{}]')):
+            if page_subject:
+                global_preferences_registry.manager()['general__page_subject'] = page_subject
+            email = mommy.make(OutboundEmail, email__address='subject_test@example.com',
+                               distribution__message__format='page', make_m2m=True)
+            email.send()
+            self.assertEqual(mail.outbox.pop().subject, subject.format(email.distribution.message.time_slug))
+
+    def test_a_subject_may_name_only_the_title_format_and_time_slug(self):
+        subject = global_preferences_registry.get(section='general', name='page_subject')
+        subject.validate('{title} [{time_slug}]')
+        for wrong in ('{name} [{time_slug}]', '{0}', '{title'):
+            with self.subTest(wrong), self.assertRaises(ValidationError):
+                subject.validate(wrong)
 
 
 @override_settings(SMS_FILE_PATH='/tmp',
