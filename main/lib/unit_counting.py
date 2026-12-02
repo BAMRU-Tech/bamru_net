@@ -39,15 +39,15 @@ from collections import Counter, defaultdict
 from datetime import date, timedelta
 from typing import NamedTuple
 
-from django.db.models import BooleanField, ExpressionWrapper, F, Min, Q, Window
-from django.db.models.functions import Lag
+from django.db.models import BooleanField, ExpressionWrapper, F, Min, Q, Value, Window
+from django.db.models.functions import Coalesce, Lag
 from django.utils import timezone
 
 from main.lib.counting import (ENTRY_ORDER, HAS_TIME, IN_FIELD, TYPES, NotRun, departure_entries, endorsements,
                                entry_led, first_claims, hours_by_local_day, joined_on, months_after,
                                operations_not_run, pages, records_from, reply_templates_from, reported_events,
                                unit_days_and_events, unit_ops, unit_time, whole_months)
-from main.lib.report_settings import report_settings
+from main.lib.report_settings import report_settings, statuses_named
 from main.models import Distribution, Member, Participant, Unavailable
 from main.models.event import every_username, members_named
 
@@ -132,7 +132,7 @@ def unit_entries(now, since, joining):
     them all."""
     rows = list(
         Participant.objects.filter(HAS_TIME, period__event__in=reported_events(since))
-        .exclude(member__status__in=Member.GUESTS)
+        .exclude(member__status__is_guest=True)
         .annotate(in_field=ExpressionWrapper(IN_FIELD, output_field=BooleanField()))
         .order_by(*ENTRY_ORDER)
         .values_list('period__event_id', 'period__event__type', 'period__event__leaders', 'period__event__start_at',
@@ -178,7 +178,7 @@ class MemberTenure(NamedTuple):
     """A member's time on the team, from joining to today, or for alumni to
     their last reportable day, and what they attended from joining on, as
     the records hold it."""
-    current: bool               # a current member (Member.CURRENT_MEMBERS); the rest are alumni
+    current: bool               # a current member (MemberStatusType.is_current); the rest are alumni
     events: int                 # of every type
     operations: int
     trainings: int
@@ -224,7 +224,7 @@ def _retention(entries, entered, first_attended, today, report_from, joining):
     left_after = report_settings().LEFT_AFTER
     flows = {months: {kind: Counter() for kind in FLOW_KINDS} for months in left_after}   # -> flow -> year -> members
     tenure = []
-    current = set(Member.objects.filter(id__in=list(reportable), status__in=Member.CURRENT_MEMBERS)
+    current = set(Member.objects.filter(id__in=list(reportable), status__is_current=True)
                   .values_list('id', flat=True))
     for member, (joined, member_days) in reportable.items():
         member_days = sorted(member_days)
@@ -338,6 +338,7 @@ class ByStatus(NamedTuple):
     ops: Counter                # (year, status) -> responder-OPs, each day's OPs once for each responder
     since: date                 # the day status history starts; None without one
     endorsed_from: int          # from this year, statuses before `since` come from endorsements; None if none do
+    banded: tuple               # report_settings' BANDED_STATUSES that are members' statuses here (statuses_named)
 
 
 def _by_status(entries, responders, ops, endorsed):
@@ -358,15 +359,17 @@ def _by_status(entries, responders, ops, endorsed):
     in_order = [F('history_date').asc(), F('history_id').asc()]
     out_on_ops = {(op.member, op.day) for op in ops if op.responder}          # a responder's OPs, a day once
     out_on_days = {member for member, _ in field_hours}
+    # Each row's status code; a row without a status, as a few have, holds a blank one.
     changes = (Member.history.filter(id__in=out_on_days | {member for member, _ in out_on_ops})
-               .annotate(before=Window(Lag('status'), partition_by=F('id'), order_by=in_order))
-               .filter(Q(before__isnull=True) | ~Q(before=F('status'))))
-    for member_id, when, status in changes.order_by(*in_order).values_list('id', 'history_date', 'status'):
+               .annotate(code=Coalesce('status__short', Value('')))
+               .annotate(before=Window(Lag('code'), partition_by=F('id'), order_by=in_order))
+               .filter(Q(before__isnull=True) | ~Q(before=F('code'))))
+    for member_id, when, status in changes.order_by(*in_order).values_list('id', 'history_date', 'code'):
         history[member_id].append((timezone.localtime(when).date(), status))
     # From the responders on days alone, so that responders on OPs alone change no figure of days or hours.
     status_from = min((history[member][0][0] for member in out_on_days if history[member]), default=None)
     rules = report_settings()
-    banded, endorsed_from = rules.BANDED_STATUSES, date(rules.OPERATION_TIMES_FROM, 1, 1)
+    banded, endorsed_from = tuple(statuses_named(rules.BANDED_STATUSES)), date(rules.OPERATION_TIMES_FROM, 1, 1)
     earned = defaultdict(list)           # member -> [(day, its band's place in banded)], oldest first
     for (member_id, name), day in endorsed.items():
         if name in banded:
@@ -410,7 +413,7 @@ def _by_status(entries, responders, ops, endorsed):
         if status:
             status_ops[(day.year, status)] += 1
     return ByStatus(status_days, status_hours, status_events, status_ops, status_from,
-                    endorsed_from.year if read_from_endorsements else None)
+                    endorsed_from.year if read_from_endorsements else None, banded)
 
 
 class Replies(NamedTuple):
@@ -433,7 +436,7 @@ def _replies(callout_pages, joining):
     chain_of = {}                        # page -> the first page of its chain
     sent_to = defaultdict(list)          # (chain, member) -> (when sent, replied, seconds) for each page
     for page_id, ancestry, sent_at, replied, seconds, member_id in (
-            Distribution.objects.filter(message__in=callout_pages).exclude(member__status__in=Member.GUESTS)
+            Distribution.objects.filter(message__in=callout_pages).exclude(member__status__is_guest=True)
             .values_list('message_id', 'message__ancestry', 'message__created_at', 'rsvp', 'response_seconds',
                          'member_id')):
         if page_id not in chain_of:      # the pages before it are listed by id, between commas or slashes
@@ -638,7 +641,7 @@ class UnitCounts(NamedTuple):
 def _unit_year(year, counts, today):
     """The year's UnitYear, from the counts."""
     rules = report_settings()
-    statuses = rules.BANDED_STATUSES + (OTHER_STATUS,)
+    statuses = counts.by_status.banded + (OTHER_STATUS,)
     return UnitYear(
         year=year,
         operations={outcome: counts.operations.outcomes[(year, outcome)] for outcome in OUTCOMES},

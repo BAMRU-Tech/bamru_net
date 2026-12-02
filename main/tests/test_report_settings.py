@@ -9,11 +9,12 @@ from typing import get_origin
 from django.core import checks
 from django.core.exceptions import ImproperlyConfigured
 from django.core.management import call_command
-from django.test import SimpleTestCase, override_settings
+from django.test import SimpleTestCase, TestCase, override_settings
 
 from main.lib.activity import glossary
 from main.lib.counting import day_hours, reported_events
-from main.lib.report_settings import ReportSettings, check_report_settings, report_settings
+from main.lib.report_settings import ReportSettings, check_report_settings, report_settings, statuses_named
+from main.lib.unit_activity import status_bands
 from main.models import Event, Message, RsvpTemplate
 from main.tests.helpers import ActivityTestCase, when
 
@@ -89,8 +90,8 @@ class ReportSettingsTestCase(SimpleTestCase):
             "'RESPONDERS_FULL'] is at least two more than RESPONDERS_THIN": {'RESPONDERS_THIN': 5,
                                                                               'RESPONDERS_FULL': 6},
             "'REPLY_MINUTES'] is two numbers above zero, the second more than the first": {'REPLY_MINUTES': [5]},
-            "'BANDED_STATUSES'] is 1 to 4 statuses of members, each once": {'BANDED_STATUSES': ('T', 'T')},
-            "'PROMOTIONS'] is 1 to 4 statuses of members, each once": {'PROMOTIONS': ('FM', 'G')},
+            "'BANDED_STATUSES'] is 1 to 4 status codes, each once": {'BANDED_STATUSES': ('T', 'T')},
+            "'PROMOTIONS'] is 1 to 4 status codes, each once": {'PROMOTIONS': ()},
             "'JOINED_ENDORSEMENT'] is a str, not 5": {'JOINED_ENDORSEMENT': 5},
             # The member page's time limit: seconds up to 20, under the server's own 30, or 0 for none; not None,
             # nor a time below 0.
@@ -121,19 +122,17 @@ class ReportSettingsTestCase(SimpleTestCase):
             self.assertEqual(check_report_settings(None), [])
 
 
-class NoContactTestCase(SimpleTestCase):
+class NoContactTestCase(TestCase):
     def test_a_no_contact_status_is_never_given_a_band_of_its_own(self):
-        # The status chart names each banded status, and a no-contact status's name is never shown on the reports
-        # (Member.NO_CONTACT): one is refused, with a warning that lists the statuses a team may band, and the
-        # default kept. A guest status was refused already.
-        for banded in (('MN',), ('T', 'MN'), ('GN',)):
+        # The status chart names each banded status, and a no-contact status's name is never shown on the reports.
+        # Which statuses are members' is the unit's own data, read when the reports run: a no-contact or a guest
+        # status banded, or a code the unit does not have, is left out and counted as Other status.
+        self.assertEqual(statuses_named(('T', 'MN', 'GN', 'G', 'XX', 'FM')), {'T': 'Trainee', 'FM': 'Field Member'})
+        for banded in (('MN',), ('T', 'MN'), ('GN',), ('XX', 'T')):
             with self.subTest(banded), override_settings(ACTIVITY_REPORTS={'BANDED_STATUSES': banded}):
-                [warning] = check_report_settings(None)
-                self.assertEqual(warning.id, 'main.W001')
-                # The statuses it may band end at MA: the warning repeats the team's own value after them.
-                self.assertIn("'BANDED_STATUSES'] is 1 to 4 statuses of members, each once, of TM, FM, T, R, S, "
-                              "A, MA: ", warning.msg)
-                self.assertEqual(report_settings().BANDED_STATUSES, ReportSettings().BANDED_STATUSES)
+                self.assertEqual(check_report_settings(None), [])
+                self.assertEqual([(band.name, band.label) for band in status_bands()],
+                                 ([('T', 'Trainee')] if 'T' in banded else []) + [('other', 'Other status')])
 
 
 class RefusedValueTestCase(SimpleTestCase):

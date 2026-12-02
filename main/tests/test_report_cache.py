@@ -16,8 +16,8 @@ from main.lib import counting, report_cache
 from main.lib import unit_activity as unit_report
 from main.lib.activity import member_activity
 from main.lib.counting import member_entries
-from main.models import (Cert, CertSubType, CertType, DoAvailable, Distribution, Event, Member, Message, Participant,
-                         Period, RsvpTemplate, Unavailable)
+from main.models import (Cert, CertSubType, CertType, DoAvailable, Distribution, Event, Member, MemberStatusType,
+                         Message, Participant, Period, RsvpTemplate, Unavailable)
 from main.tests.helpers import ActivityTestCase, when
 
 
@@ -136,7 +136,7 @@ class ReportCacheTestCase(ActivityTestCase):
 
     def test_writes_to_members(self):
         with self.subTest('edit'):
-            self.assert_rebuilt(lambda: self.edit(self.other, status='G'))           # a guest counts on no unit figure
+            self.assert_rebuilt(lambda: self.edit(self.other, status=MemberStatusType.objects.get(short='G')))           # a guest counts on no unit figure
         with self.subTest('add'):
             self.assert_rebuilt(lambda: self.make_member('Dee', 'FM'), changes_figures=False)
         with self.subTest('delete'):
@@ -255,11 +255,11 @@ class ReportCacheTestCase(ActivityTestCase):
     def test_writes_to_members_move_the_first_day(self):
         self.make_event('training', when(2021, 3, 7), attended=[self.third])
         with self.subTest('edit'):
-            self.assert_first_day_rebuilt(lambda: self.edit(self.third, status='G'))   # a guest's time counts nowhere
+            self.assert_first_day_rebuilt(lambda: self.edit(self.third, status=MemberStatusType.objects.get(short='G')))   # a guest's time counts nowhere
         with self.subTest('add'):
             self.assert_first_day_rebuilt(lambda: self.make_member('Dee', 'FM'), changes=False)
         with self.subTest('delete'):
-            self.edit(self.third, status='T')
+            self.edit(self.third, status=MemberStatusType.objects.get(short='T'))
             self.assert_first_day_rebuilt(lambda: self.third.delete())
 
     def test_writes_to_pages_move_the_first_day(self):
@@ -332,9 +332,9 @@ class ReportCacheTestCase(ActivityTestCase):
             self.edit(joined.subtype.type, name='Endorsements')
             self.assert_unit_days_rebuilt(lambda: joined.delete())
         with self.subTest('member'):
-            self.assert_unit_days_rebuilt(lambda: self.edit(self.third, status='G'))
+            self.assert_unit_days_rebuilt(lambda: self.edit(self.third, status=MemberStatusType.objects.get(short='G')))
             self.assert_unit_days_rebuilt(lambda: self.make_member('Dee', 'FM'), changes=False)
-            self.edit(self.third, status='T')
+            self.edit(self.third, status=MemberStatusType.objects.get(short='T'))
             self.assert_unit_days_rebuilt(lambda: self.third.delete())
 
     def test_a_page_rebuilds_the_first_day_alone_and_a_reply_or_a_busy_period_neither(self):
@@ -583,6 +583,12 @@ class ReportCacheTestCase(ActivityTestCase):
         ('main/views/member_views.py', 'context.update(self.get_forms(member))'),
         ('main/views/member_views.py',
          'context[\'cursor\'].cursor.execute("SELECT set_config(\'statement_timeout\', %s, true)", [milliseconds])'),
+        ('bamru_net/settings.py', 'ANYMAIL.update({'),
+        ('main/lib/push.py', 'session.headers.update({'),
+        ('main/lib/webhook.py', 'session.headers.update({'),
+        ('main/serializers.py', 'return super().update(instance, validated_data)'),
+        ('main/views/api_views.py', 'data.update(parents_query_dict)'),
+        ('main/views/auth_views.py', 'users.update([e.member for e in emails])'),
     }
 
     def test_no_code_of_the_site_writes_past_save(self):
