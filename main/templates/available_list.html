@@ -170,13 +170,13 @@ function AddAvailRows(table, values) {
 
     var dd = DateArray(new Date, 5);
     url += '&date_range_start='+dd[0]+'&date_range_end='+dd[4];
-    $.getJSON(url, null, function( json ) {
+    getAllResults(url).then(function(results) {
         var dd = DateArray(new Date, 5);
         
         // Foreach member mark busy period within date range
-        for (var m = 0; m < json.results.length; m++)
+        for (var m = 0; m < results.length; m++)
         {
-            var row = json.results[m];
+            var row = results[m];
             var data = [
                 '<a href="{% url 'member_list' %}' + row.id+'?returnx=al">' + row.full_name + '</a>',
                 row.status, row.status_order, row.roles, row.role_order
