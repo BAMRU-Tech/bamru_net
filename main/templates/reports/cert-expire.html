@@ -40,7 +40,7 @@ tr.total {
   <p>
     Limit to:
     {% for t in types %}
-    <a href='?start={{start|date:"Y-m-d"}}&end={{end|date:"Y-m-d"}}&type={{t.0}}'>{{t.1}}</a>, 
+    <a href='?start={{start|date:"Y-m-d"}}&end={{end|date:"Y-m-d"}}&type={{ t.name|urlencode }}'>{{ t.name }}</a>, 
     {% endfor %}
     or <a href='?start={{start|date:"Y-m-d"}}&end={{end|date:"Y-m-d"}}'>Show All</a>.
   </p>
@@ -63,7 +63,7 @@ tr.total {
       <td><a href="{% url 'member_detail' cert.member.id %}">
           {{ cert.member.full_name }}</a></td>
       <td>{{ cert.member.status }}</td>
-      <td>{{ cert.type }}</td>
+      <td>{{ cert.subtype.type }}</td>
       <td><a {% if cert.cert_name %}href="{% url 'cert_download' cert.id %}"{% endif %}>{{ cert.description }}</a></td>
       <td>
         {% if cert.link %}
