@@ -64,7 +64,7 @@ tr.total {
           {{ cert.member.full_name }}</a></td>
       <td>{{ cert.member.status }}</td>
       <td>{{ cert.subtype.type }}</td>
-      <td><a {% if cert.cert_name %}href="{% url 'cert_download' cert.id %}"{% endif %}>{{ cert.description }}</a></td>
+      <td><a {% if cert.cert_name %}href="{% url 'cert_download' cert.id %}"{% endif %}>{% if cert.subtype and not cert.subtype.is_other %}{{ cert.subtype.name }}{% else %}{{ cert.description }}{% endif %}</a></td>
       <td>
         {% if cert.link %}
           <a href="{{ cert.link }}">Link</a>
