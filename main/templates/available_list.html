@@ -160,7 +160,7 @@ function SetBusy(busy, start, end, comment) {
     return i;
 }
 
-const apiUrlMemberAvail = '{% url 'api:member-availability-list' %}?member__status__short=';
+const apiUrlMemberAvail = '{% url 'api:member-availability-list' %}?status=';
 
 function AddAvailRows(table, values) {
     //
