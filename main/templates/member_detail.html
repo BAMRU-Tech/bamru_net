@@ -6,11 +6,15 @@
 {% block subheader %}
 <strong id='subhdr'></strong>
 <ul class="navbar-nav ml-auto">
+  {% has_perm 'main.view_report' request.user as can_view_report %}
+  {% if can_view_report %}
   <li class="nav-item dropdown">
     <a class="nav-link" href={% url 'report_activity_member' member.id %}>
       <i class="fa fa-file"></i>
       Activity report
     </a>
+  </li>
+  {% endif %}
   <li class="nav-item dropdown">
     <a class="nav-link" href={% url 'member_history' member.id %}>
       <i class="fa fa-file"></i>
