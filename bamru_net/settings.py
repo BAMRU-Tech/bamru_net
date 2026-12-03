@@ -295,7 +295,7 @@ if strtobool(os.environ.get('USE_SENTRY', 'False')) or strtobool(os.environ.get(
         traces_sample_rate=float(os.environ.get('SENTRY_TRACES_SAMPLE_RATE') or '1.0'),
         integrations=[
             LoggingIntegration(sentry_logs_level=logging.getLevelNamesMapping()[
-                (os.environ.get('SENTRY_LOGS_LEVEL') or 'INFO').upper()]),
+                (os.environ.get('SENTRY_LOGS_LEVEL') or 'WARNING').upper()]),
             DjangoIntegration(middleware_spans=True, signals_spans=True, cache_spans=True),
         ],
         # Add data like request headers and IP for users;
