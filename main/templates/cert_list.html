@@ -23,16 +23,8 @@
 {# --- Table definition --- #}
 
 {% block table_options %}
-ajax: {url:'/api/member_certs/',
-dataSrc: function(json) {
-        var rows = [];
-        for (var i = 0; i < json.results.length; i++)
-        {
-            var data = processMemberJson(json.results[i]);
-            rows[i] = data;
-        }
-        return rows;
-}
+ajax: function(data, callback) {
+    getAllResults('/api/member_certs/').then(results => callback({data: results.map(processMemberJson)}));
 },
 
 {% block table_order %}order: [[ 3, 'asc' ], [0, 'asc']],{% endblock table_order %}
@@ -153,10 +145,10 @@ function AddRows(table, values) {
     // Add rows based on status
     //
     var url = apiUrlMemberCert + values[0];
-    $.getJSON(url, null, function( json ) {
-        for (var i = 0; i < json.results.length; i++)
+    getAllResults(url).then(function(results) {
+        for (var i = 0; i < results.length; i++)
         {
-            var data = processMemberJson(json.results[i]);
+            var data = processMemberJson(results[i]);
 
             table.row.add(data).invalidate();
         }

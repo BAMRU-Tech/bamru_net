@@ -215,11 +215,9 @@ var eventSources = [
     id: 'events',
     color: 'lightgrey',
     textColor: 'black',
-    url: '{% url 'api:event-list' %}',
-    startParam: 'finish_at_iso_after',
-    endParam: 'start_at_iso_before',
-    success: function(response) {
-      return response.results.filter(
+    events: info => getAllResults(
+        '{% url 'api:event-list' %}?' + $.param({finish_at_iso_after: info.startStr, start_at_iso_before: info.endStr})
+    ).then(results => results.filter(
           (x) => (x.type != 'operation')
       ).map(
         function(x) {
@@ -234,16 +232,13 @@ var eventSources = [
             }
           };
         }
-      );
-    }
+      )),
   },
   {
     id: 'patrols',
-    url: '{% url 'api:patrol-list' %}',
-    startParam: 'start_at_iso_after',
-    endParam: 'start_at_iso_before',
-    success: function(response) {
-      return response.results.map(
+    events: info => getAllResults(
+        '{% url 'api:patrol-list' %}?' + $.param({start_at_iso_after: info.startStr, start_at_iso_before: info.endStr})
+    ).then(results => results.map(
         function(x) {
           var textColor = 'black';
           var backgroundColor = x.color ?? 'white';
@@ -267,8 +262,7 @@ var eventSources = [
             }
           };
         }
-      );
-    }
+      )),
   },
 ];
 

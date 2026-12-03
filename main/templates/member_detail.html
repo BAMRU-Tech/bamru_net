@@ -125,9 +125,7 @@ $(document).ready( function() {
     var certUrl = '{% url 'api:cert-list' %}?member={{ member.id }}';
     var table = $('#dTbl').DataTable( {
         dom: 'rtip',
-        ajax: { url: certUrl,
-                dataSrc: 'results',
-        },
+        ajax: (data, callback) => getAllResults(certUrl).then(results => callback({data: results})),
         paging:   false,
         info:     false,
 
