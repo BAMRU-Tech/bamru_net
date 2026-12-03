@@ -178,6 +178,8 @@ class CertExpireTestCase(TestCase):
             subtype = CertSubType.objects.create(type=CertType.objects.create(name=type_name), name='Card')
             member = mommy.make(Member, first_name=member_name, status=MemberStatusType.objects.get(short='TM'))
             Cert.objects.create(member=member, subtype=subtype, expires_on=date(2024, 6, 1))
+        other = CertSubType.objects.create(type=subtype.type, name='Other', is_other=True)
+        Cert.objects.create(member=member, subtype=other, description='Lifeguard', expires_on=date(2024, 6, 1))
 
     def setUp(self):
         self.client.force_login(self.user)
@@ -188,6 +190,13 @@ class CertExpireTestCase(TestCase):
         self.assertIn('CprHolder', report)
         self.assertIn('<td>CPR</td>', report)
         self.assertIn('&type=Medical', report)
+
+    def testDescribesACertByItsSubtypeOrItsOwnDescription(self):
+        # Only a cert of an "other" subtype keeps a description of its own.
+        report = self.client.get(self.URL).content.decode('utf-8')
+        self.assertIn('<a >Card</a>', report)
+        self.assertIn('<a >Lifeguard</a>', report)
+        self.assertNotIn('<a >Other</a>', report)
 
     def testLimitsToOneCertType(self):
         report = self.client.get(self.URL + '&type=CPR').content.decode('utf-8')
