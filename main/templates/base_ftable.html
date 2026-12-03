@@ -56,6 +56,7 @@ $(document).ready(function() {
                 extend: 'collection',
                 autoClose: true,
                 buttons: [
+{% block more_button_first %}{% endblock more_button_first %}
                     { text: 'Search',
                       action: function () { $("#dTbl_filter").toggle() }
                     },
@@ -162,7 +163,9 @@ function SetMemberFilter (table, alterRows = true) {
     })
 }
 
-const apiUrlMemberStatus = '/api/members/?status=';
+
+{% block row_functions %}
+const apiUrlMemberStatus = '{% url 'api:member-list' %}?status=';
 
 {% block AddRemoveRows %}
 //Used by mem_list, message_add, period_participant_add
@@ -173,9 +176,9 @@ function AddRows(table, values) {
     var url = apiUrlMemberStatus + values[0];
     $.getJSON(url, null, function( json ) {
 
-        for (var i=0; i<json.length; i++)
+        for (var i=0; i<json.results.length; i++)
         {
-            var data = json[i];
+            var data = json.results[i];
             data.mark = '';
             table.row.add(data);
         }
@@ -216,7 +219,7 @@ function DeleteRow ( e, dt, node, config, type, api ) {
             $.ajax({
                 method: 'DELETE',
                 contentType: 'application/json',
-                url: '/api/' + api + '/' + rows[i].id + '/',
+                url: '{% url 'api:api-root' %}' + api + '/' + rows[i].id + '/',
                 success: function () {
                     location.reload(true);
                 },
@@ -229,6 +232,7 @@ function DeleteRow ( e, dt, node, config, type, api ) {
         }
     }
 }
+{% endblock row_functions %}
 
 function EnableMarkSelection (table) {
     var rselected = [];  // Last selected range

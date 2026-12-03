@@ -6,12 +6,13 @@ from django.utils import timezone
 from django.utils.decorators import method_decorator
 from django.views import generic, View
 from django.views.decorators.gzip import gzip_page
+from rules.contrib.views import PermissionRequiredMixin
 
 from main.lib.activity import glossary, member_activity
 from main.lib.charts import hours_tenths
 from main.lib import report_cache
 from main.lib.counting import EVENT_TYPES, counted_hours, listed_entries, member_entries
-from main.models import Cert, Member, Event, Participant, Period
+from main.models import Cert, Member, MemberStatusType, Event, Participant, Period
 
 import collections
 import csv
@@ -28,8 +29,9 @@ import logging
 logger = logging.getLogger(__name__)
 
 
-class ReportListView(generic.base.TemplateView):
+class ReportListView(PermissionRequiredMixin, generic.base.TemplateView):
     template_name = 'reports/index.html'
+    permission_required = 'main.view_report'
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
@@ -38,7 +40,8 @@ class ReportListView(generic.base.TemplateView):
         return context
 
 
-class BaseReportView(View):
+class BaseReportView(PermissionRequiredMixin, View):
+    permission_required = 'main.view_report'
     def render(self, report_filename, context):
         report_name, report_filetype = report_filename.rsplit('.', 1)
 
@@ -62,7 +65,7 @@ def get_datetime_from_text(text, default):
     except (TypeError, ValueError):
         return default
 
-class ReportEventView(LoginRequiredMixin, BaseReportView):
+class ReportEventView(BaseReportView):
     def get(self, request, **kwargs):
         type = request.GET.get('type', None)
 
@@ -173,9 +176,10 @@ class ReportEventView(LoginRequiredMixin, BaseReportView):
 
 # Compressed: the page is mostly chart markup, and shrinks to a twentieth.
 @method_decorator(gzip_page, name='dispatch')
-class ReportEventMemberView(LoginRequiredMixin, generic.DetailView):
+class ReportEventMemberView(PermissionRequiredMixin, generic.DetailView):
     model = Member
     template_name = 'reports/activity-member.html'
+    permission_required = 'main.view_report'
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
@@ -212,8 +216,13 @@ class ReportUnitActivityView(LoginRequiredMixin, generic.TemplateView):
         context['glossary'] = glossary() + context['activity']['glossary']
         return context
 
+class ReportEventMemberViewSelf(ReportEventMemberView):
+    def get_object(self):
+        return self.request.user
 
-class CertExpireView(LoginRequiredMixin, BaseReportView):
+class CertExpireView(BaseReportView):
+    permission_required = 'main.view_report'
+
     def get(self, request, **kwargs):
 
         type = request.GET.get('type', None)
@@ -240,20 +249,25 @@ class CertExpireView(LoginRequiredMixin, BaseReportView):
         return self.render('cert-expire.html', context)
 
 
-class ReportRosterView(LoginRequiredMixin, BaseReportView):
+class ReportRosterView(BaseReportView):
+    permission_required = 'main.view_report'
+
     def get(self, request, **kwargs):
 
         if (kwargs['roster_type'] == 'names.html'):
-            status = Member.PRO_MEMBERS
+            status = [t.short for t in MemberStatusType.objects.filter(
+                is_pro_eligible=True)]
         else:
-            status = Member.CURRENT_MEMBERS
+            status = [t.short for t in MemberStatusType.objects.filter(
+                is_current=True)]
 
         context = {}
         context['members'] = (
             Member.objects
                 .prefetch_related('address_set', 'phone_set', 'email_set', 'role_set',
                                   'emergencycontact_set')
-                .filter(status__in=status)
+                .select_related('status')
+                .filter(status__short__in=status)
                 .order_by('last_name', 'first_name')
         )
         context['now'] = timezone.now()
@@ -262,7 +276,9 @@ class ReportRosterView(LoginRequiredMixin, BaseReportView):
         return self.render(report_filename, context)
 
 
-class ReportRosterCsvView(LoginRequiredMixin, View):
+class ReportRosterCsvView(PermissionRequiredMixin, View):
+    permission_required = 'main.view_report'
+
     def get(self, request, **kwargs):
         buffer = io.StringIO()
         members = (
@@ -321,12 +337,13 @@ class ReportRosterCsvView(LoginRequiredMixin, View):
         return data
 
 
-class ReportRosterVcfView(LoginRequiredMixin, View):
+class ReportRosterVcfView(PermissionRequiredMixin, View):
+    permission_required = 'main.view_report'
+
     def get(self, request, **kwargs):
         members = (
-            Member.objects
+            Member.members
                 .prefetch_related('address_set', 'phone_set', 'email_set', 'role_set')
-                .filter(status__in=Member.CURRENT_MEMBERS)
                 .order_by('last_name', 'first_name')
         )
         cards = [self.vcard_for_member(m) for m in members]
@@ -370,7 +387,9 @@ class ReportRosterVcfView(LoginRequiredMixin, View):
         return card
 
 
-class ReportEventErrorsView(LoginRequiredMixin, View):
+class ReportEventErrorsView(PermissionRequiredMixin, View):
+    permission_required = 'main.view_report'
+
     def errors(self, participants, message):
         return self.messages('Error', participants, message)
 

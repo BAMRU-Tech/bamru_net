@@ -5,6 +5,8 @@ from dynamic_preferences.preferences import Section
 from dynamic_preferences.registries import global_preferences_registry
 
 general = Section('general')
+template = Section('template')
+webhook = Section('webhook')
 google = Section('google')
 
 ###############################################################################
@@ -18,6 +20,12 @@ class CertNotice(types.BooleanPreference):
     default = False
 
 @global_preferences_registry.register
+class TitleHeader(types.StringPreference):
+    section = general
+    name = 'title_heading'
+    default = 'BAMRU.net'
+
+@global_preferences_registry.register
 class WikiUrl(types.StringPreference):
     section = general
     name = 'wiki_url'
@@ -28,6 +36,15 @@ class EsbSpreadsheetUrl(types.StringPreference):
     section = general
     name = 'esb_spreadsheet_url'
     verbose_name = 'ESB spreadsheet opened after copying ESB details on an event'
+    default = ''
+
+###############################################################################
+# Template section
+
+@global_preferences_registry.register
+class TitleHeader(types.LongStringPreference):
+    section = template
+    name = 'index'
     default = ''
 
 ###############################################################################
@@ -66,4 +83,11 @@ class CalendarIdPrivate(types.StringPreference):
     section = google
     name = 'calendar_id_private'
     verbose_name = 'Google calendar ID - private'
+    default = ''
+
+@global_preferences_registry.register
+class FirebaseCredentials(types.LongStringPreference):
+    section = google
+    name = 'firebase_credentials'
+    verbose_name = 'JSON credentials for firebase account'
     default = ''
