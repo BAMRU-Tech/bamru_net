@@ -11,7 +11,7 @@ from main.lib.activity import glossary, member_activity
 from main.lib.charts import hours_tenths
 from main.lib import report_cache
 from main.lib.counting import EVENT_TYPES, counted_hours, listed_entries, member_entries
-from main.models import Cert, Member, MemberStatusType, Event, Participant, Period
+from main.models import Cert, CertType, Member, MemberStatusType, Event, Participant, Period
 
 import collections
 import csv
@@ -237,13 +237,13 @@ class CertExpireView(BaseReportView):
         certs = Cert.objects.filter(
             expires_on__gte=start,
             expires_on__lte=end,
-        ).select_related('member')
+        ).select_related('member__status', 'subtype__type')
         if type is not None:
-            certs = certs.filter(type=type)
+            certs = certs.filter(subtype__type__name=type)
 
         context = {}
         context['certs'] = certs
-        context['types'] = Cert.TYPES
+        context['types'] = CertType.objects.all()
         context['type'] = type
         context['start'] = start
         context['end'] = end

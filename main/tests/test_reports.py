@@ -1,10 +1,13 @@
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 
 from django.test import Client, TestCase
 from model_mommy import mommy
 
 from main.models import (
         Address,
+        Cert,
+        CertSubType,
+        CertType,
         Email,
         EmergencyContact,
         Member,
@@ -163,3 +166,30 @@ class ActivitySummaryTestCase(TestCase):
 
     def testOmitsGuests(self):
         self.assertNotIn('GuestWithHours', self.report)
+
+
+class CertExpireTestCase(TestCase):
+    URL = '/reports/cert/expire/?start=2024-01-01&end=2024-12-31'
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.user = mommy.make(Member, status=MemberStatusType.objects.get(short='T'))
+        for type_name, member_name in (('Medical', 'MedicalHolder'), ('CPR', 'CprHolder')):
+            subtype = CertSubType.objects.create(type=CertType.objects.create(name=type_name), name='Card')
+            member = mommy.make(Member, first_name=member_name, status=MemberStatusType.objects.get(short='TM'))
+            Cert.objects.create(member=member, subtype=subtype, expires_on=date(2024, 6, 1))
+
+    def setUp(self):
+        self.client.force_login(self.user)
+
+    def testListsEveryCertExpiringInThePeriodWithItsType(self):
+        report = self.client.get(self.URL).content.decode('utf-8')
+        self.assertIn('MedicalHolder', report)
+        self.assertIn('CprHolder', report)
+        self.assertIn('<td>CPR</td>', report)
+        self.assertIn('&type=Medical', report)
+
+    def testLimitsToOneCertType(self):
+        report = self.client.get(self.URL + '&type=CPR').content.decode('utf-8')
+        self.assertIn('CprHolder', report)
+        self.assertNotIn('MedicalHolder', report)
