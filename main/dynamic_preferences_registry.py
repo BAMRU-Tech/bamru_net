@@ -1,5 +1,7 @@
 # Preferences using django-dynamic-preferences
 
+from string import Formatter
+
 from django.core.exceptions import ValidationError
 from dynamic_preferences import types
 from dynamic_preferences.preferences import Section
@@ -36,9 +38,13 @@ class PageSubject(types.StringPreference):
     default = '{title}: {format} [{time_slug}]'
 
     def validate(self, value):
+        # Each placeholder is one of the three names and nothing more: no attribute, index, conversion or format.
         try:
-            value.format(title='', format='', time_slug='')
-        except (IndexError, KeyError, ValueError):
+            plain = all(name is None or (name in ('title', 'format', 'time_slug') and not spec and not conversion)
+                        for _, name, spec, conversion in Formatter().parse(value))
+        except ValueError:
+            plain = False
+        if not plain:
             raise ValidationError('Use only {title}, {format} and {time_slug}, each in braces.')
 
 @global_preferences_registry.register
