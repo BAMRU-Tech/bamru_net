@@ -211,8 +211,8 @@ function InitializeData() {
     
     table.clear();
 
-    $.getJSON(url, null, function( json ) {
-        table.rows.add(json);
+    getAllResults(url).then(function(results) {
+        table.rows.add(results);
         table.draw().columns.adjust().responsive.recalc();
     })
 }
