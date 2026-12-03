@@ -290,11 +290,12 @@ if strtobool(os.environ.get('USE_SENTRY', 'False')) or strtobool(os.environ.get(
         dsn=os.environ.get('SENTRY_DSN') or os.environ['RAVEN_DSN'],
         release=RELEASE,
         enable_logs=True,
-        # The share of requests traced (1.0 all, 0 none) and the lowest level of log sent.
-        traces_sample_rate=float(os.environ.get('SENTRY_TRACES_SAMPLE_RATE', '1.0')),
+        # The share of requests traced (1.0 all, 0 none) and the lowest level of log sent. An empty value counts as
+        # unset, and the level may be in either case.
+        traces_sample_rate=float(os.environ.get('SENTRY_TRACES_SAMPLE_RATE') or '1.0'),
         integrations=[
             LoggingIntegration(sentry_logs_level=logging.getLevelNamesMapping()[
-                os.environ.get('SENTRY_LOGS_LEVEL', 'INFO')]),
+                (os.environ.get('SENTRY_LOGS_LEVEL') or 'INFO').upper()]),
             DjangoIntegration(middleware_spans=True, signals_spans=True, cache_spans=True),
         ],
         # Add data like request headers and IP for users;
