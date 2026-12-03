@@ -21,15 +21,9 @@ from django.contrib.auth import views as auth_views
 from django.urls import include, path, re_path
 from main import views
 
-<<<<<<< origin/main
-from rest_framework import routers
-from rest_framework.documentation import include_docs_urls
-from rest_framework.schemas import openapi
-=======
 import rest_framework.authtoken.views
 from rest_framework.schemas import get_schema_view
 from rest_framework_extensions import routers
->>>>>>> msar
 
 router = routers.ExtendedDefaultRouter()
 router.register(r'events', views.EventViewSet, basename='event')
@@ -142,12 +136,6 @@ urlpatterns = [
     path('webhooks/sms_callback/', views.sms_callback, name='sms_callback'),
     path('webhooks/sms/', views.sms, name='sms'),
 
-<<<<<<< origin/main
-    re_path(r'^api/', include(router.urls)),
-    re_path(r'^api-auth/', include('rest_framework.urls', namespace='rest_framework')),
-    # pass generator_class to work around rest_framework bug where coreapi schema generator is the default even if coreapi is not installed/working
-    re_path(r'^api-docs/', include_docs_urls(title='BAMRU API', generator_class=openapi.SchemaGenerator)),
-=======
     path('remote/server/', views.ServerTestView.as_view(), name='remote_server'),
     path('remote/callout-created/', views.RemoteCalloutCreatedView.as_view(), name='remote_created'),
     path('remote/callout-log/', views.RemoteCalloutLogView.as_view(), name='remote_log'),
@@ -162,7 +150,6 @@ urlpatterns = [
         description="API schema description",
         version="1.0.0"
     ), name='openapi-schema'),
->>>>>>> msar
 
     path('admin/', admin.site.urls),
 
@@ -195,11 +182,8 @@ urlpatterns = [
     path('reports/roster/BAMRU-<str:roster_type>', views.ReportRosterView.as_view()),
     # The two activity reports come before activity-<type>, which would take their paths as types.
     path('reports/activity-member/<int:pk>/', views.ReportEventMemberView.as_view(), name='report_activity_member'),
-<<<<<<< origin/main
     path('reports/activity-unit/', views.ReportUnitActivityView.as_view(), name='report_activity_unit'),
-=======
     path('reports/activity-member/me/', views.ReportEventMemberViewSelf.as_view(), name='report_activity_member'),
->>>>>>> msar
     path('reports/activity-<str:activity_type>/', views.ReportEventView.as_view(), name='report_activity'),
     path('reports/event/errors/', views.ReportEventErrorsView.as_view(), name='report_event_errors'),
     path('reports/cert/expire/', views.CertExpireView.as_view(), name='report_cert_expire'),

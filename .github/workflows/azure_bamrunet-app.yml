@@ -40,11 +40,7 @@ jobs:
       # Optional: Add step to run tests here (PyTest, Django test suites, etc.)
 
       - name: Upload artifact for deployment jobs
-<<<<<<< origin/main
-        uses: actions/upload-artifact@v4
-=======
         uses: actions/upload-artifact@v7
->>>>>>> msar
         with:
           name: python-app
           include-hidden-files: true
@@ -61,11 +57,7 @@ jobs:
 
     steps:
       - name: Download artifact from build job
-<<<<<<< origin/main
-        uses: actions/download-artifact@v4
-=======
         uses: actions/download-artifact@v8
->>>>>>> msar
         with:
           name: python-app
           path: .

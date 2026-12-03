@@ -300,18 +300,13 @@
 {{ block.super }}
 <script>
   'use strict'
-<<<<<<< origin/main
-  //FIXME: Where should this list come from?
-  const STATUSES = { TM: 0, FM: 0, T: 0, R: 0, S: 0, A: 0, G: 0, MA: 0 };
+  const STATUSES = { {% for s in statuses %}"{{s}}":0,{% endfor %} };
   const CURRENT_DO = {% if current_do %}{
       id: '{{ current_do.id }}',
       name: '{{ current_do.full_name|escapejs }}',
       phone: '{{ current_do.display_phone|escapejs }}' }{% else %}null{% endif %};
   // Set in admin: Global preferences > general > esb_spreadsheet_url
   const ESB_SPREADSHEET_URL = '{{ esb_spreadsheet_url|escapejs }}';
-=======
-  const STATUSES = { {% for s in statuses %}"{{s}}":0,{% endfor %} };
->>>>>>> msar
   window.summary = [];
 
 $(document).ready( function() {

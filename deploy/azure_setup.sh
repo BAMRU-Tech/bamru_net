@@ -21,16 +21,12 @@ POSTGRES_PASSWORD=$3
 POSTGRES_RO_PASSWORD=$4
 
 LOCATION=westus
-SERVICEPLAN_SKU=P0V3
+SERVICEPLAN_SKU=P1V3
 POSTGRES_TIER=Burstable
-POSTGRES_SKU=Standard_B1ms
+POSTGRES_SKU=Standard_B2s
 POSTGRES_VERSION=16
 
-<<<<<<< origin/main
 RUNTIME="python:3.13"
-=======
-RUNTIME="python:3.11"
->>>>>>> msar
 
 : "${SETUP_AZ:=false}"
 : "${SETUP_CERT:=false}"
