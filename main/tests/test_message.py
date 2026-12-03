@@ -155,7 +155,8 @@ class PageSubjectTestCase(TestCase):
     def test_a_subject_may_name_only_the_title_format_and_time_slug(self):
         subject = global_preferences_registry.get(section='general', name='page_subject')
         subject.validate('{title} [{time_slug}]')
-        for wrong in ('{name} [{time_slug}]', '{0}', '{title'):
+        for wrong in ('{name} [{time_slug}]', '{0}', '{}', '{title', '{title.x}', '{title[0]}', '{title!r}',
+                      '{title:{time_slug}}', '{title:>9}'):
             with self.subTest(wrong), self.assertRaises(ValidationError):
                 subject.validate(wrong)
 
