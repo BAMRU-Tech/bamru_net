@@ -74,7 +74,7 @@ def _member_statuses(value, report_settings):
 
 
 def _escape_unsafe(letter):
-    """An escaped letter or digit the database reads otherwise than Python: all but \s \S \w \W \d \D."""
+    r"""An escaped letter or digit the database reads otherwise than Python: all but \s \S \w \W \d \D."""
     return letter.isalnum() and letter not in 'sSwWdD'
 
 
@@ -113,7 +113,7 @@ def _class_unsafe(pattern, start):
 
 
 def _sql_unsafe(pattern):
-    """What in a pattern the database would read otherwise than Python's re,
+    r"""What in a pattern the database would read otherwise than Python's re,
     or refuses, or None. A pattern that a query runs (title__iregex) keeps to
     what both read alike, on Postgres and on SQLite, which runs Python's re:
     literal text, escaped punctuation, \s \S \w \W \d \D, classes
