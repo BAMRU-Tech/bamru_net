@@ -1,10 +1,13 @@
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 
 from django.test import Client, TestCase
 from model_mommy import mommy
 
 from main.models import (
         Address,
+        Cert,
+        CertSubType,
+        CertType,
         Email,
         EmergencyContact,
         Member,
@@ -120,7 +123,7 @@ class ActivitySummaryTestCase(TestCase):
     @classmethod
     def make_member(cls, last_name, status, event_at=None):
         """Create a member, with two hours at an event if event_at is given."""
-        member = mommy.make(Member, status=status, last_name=last_name)
+        member = mommy.make(Member, status=MemberStatusType.objects.get(short=status), last_name=last_name)
         if event_at:
             mommy.make(Participant, member=member,
                        period__event__type='training',
@@ -130,7 +133,7 @@ class ActivitySummaryTestCase(TestCase):
 
     @classmethod
     def setUpTestData(cls):
-        cls.user = mommy.make(Member, status='T')
+        cls.user = mommy.make(Member, status=MemberStatusType.objects.get(short='T'))
         cls.make_member('CurrentWithHours', 'TM', cls.IN_PERIOD)
         cls.make_member('CurrentWithEarlierEvent', 'TM', cls.BEFORE_PERIOD)
         cls.make_member('CurrentWithLaterEvent', 'T', cls.AFTER_PERIOD)
@@ -163,3 +166,39 @@ class ActivitySummaryTestCase(TestCase):
 
     def testOmitsGuests(self):
         self.assertNotIn('GuestWithHours', self.report)
+
+
+class CertExpireTestCase(TestCase):
+    URL = '/reports/cert/expire/?start=2024-01-01&end=2024-12-31'
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.user = mommy.make(Member, status=MemberStatusType.objects.get(short='T'))
+        for type_name, member_name in (('Medical', 'MedicalHolder'), ('CPR', 'CprHolder')):
+            subtype = CertSubType.objects.create(type=CertType.objects.create(name=type_name), name='Card')
+            member = mommy.make(Member, first_name=member_name, status=MemberStatusType.objects.get(short='TM'))
+            Cert.objects.create(member=member, subtype=subtype, expires_on=date(2024, 6, 1))
+        other = CertSubType.objects.create(type=subtype.type, name='Other', is_other=True)
+        Cert.objects.create(member=member, subtype=other, description='Lifeguard', expires_on=date(2024, 6, 1))
+
+    def setUp(self):
+        self.client.force_login(self.user)
+
+    def testListsEveryCertExpiringInThePeriodWithItsType(self):
+        report = self.client.get(self.URL).content.decode('utf-8')
+        self.assertIn('MedicalHolder', report)
+        self.assertIn('CprHolder', report)
+        self.assertIn('<td>CPR</td>', report)
+        self.assertIn('&type=Medical', report)
+
+    def testDescribesACertByItsSubtypeOrItsOwnDescription(self):
+        # Only a cert of an "other" subtype keeps a description of its own.
+        report = self.client.get(self.URL).content.decode('utf-8')
+        self.assertIn('<a >Card</a>', report)
+        self.assertIn('<a >Lifeguard</a>', report)
+        self.assertNotIn('<a >Other</a>', report)
+
+    def testLimitsToOneCertType(self):
+        report = self.client.get(self.URL + '&type=CPR').content.decode('utf-8')
+        self.assertIn('CprHolder', report)
+        self.assertNotIn('MedicalHolder', report)

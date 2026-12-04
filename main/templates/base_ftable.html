@@ -174,11 +174,11 @@ function AddRows(table, values) {
     // Add rows based on status
     //
     var url = apiUrlMemberStatus + values[0];
-    $.getJSON(url, null, function( json ) {
+    getAllResults(url).then(function(results) {
 
-        for (var i=0; i<json.results.length; i++)
+        for (var i=0; i<results.length; i++)
         {
-            var data = json.results[i];
+            var data = results[i];
             data.mark = '';
             table.row.add(data);
         }

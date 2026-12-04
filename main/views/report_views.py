@@ -1,4 +1,3 @@
-from django.contrib.auth.mixins import LoginRequiredMixin
 from django.db.models import F, Min
 from django.http import HttpResponse, Http404
 from django.template import loader
@@ -12,7 +11,7 @@ from main.lib.activity import glossary, member_activity
 from main.lib.charts import hours_tenths
 from main.lib import report_cache
 from main.lib.counting import EVENT_TYPES, counted_hours, listed_entries, member_entries
-from main.models import Cert, Member, MemberStatusType, Event, Participant, Period
+from main.models import Cert, CertType, Member, MemberStatusType, Event, Participant, Period
 
 import collections
 import csv
@@ -79,7 +78,8 @@ class ReportEventView(BaseReportView):
         # (G, GA, GN) are not listed.
         members = list(
             Member.objects
-            .exclude(status__in=Member.GUESTS)
+            .select_related('status')
+            .exclude(status__is_guest=True)
             .annotate(first_participated_at=Min(
                 'participant__period__event__start_at')))
         events = (Event.objects
@@ -131,7 +131,7 @@ class ReportEventView(BaseReportView):
                         member_table[pid][event_index] += hours
 
         def is_current_member_who_had_participated_by_period_end(member):
-            return (member.status in Member.CURRENT_MEMBERS
+            return (member.is_current
                     and member.first_participated_at is not None
                     and member.first_participated_at <= end)
 
@@ -206,8 +206,9 @@ class ReportEventMemberView(PermissionRequiredMixin, generic.DetailView):
 
 # Every figure of every chart is in the page, which compresses to a few per cent of its size.
 @method_decorator(gzip_page, name='dispatch')
-class ReportUnitActivityView(LoginRequiredMixin, generic.TemplateView):
+class ReportUnitActivityView(PermissionRequiredMixin, generic.TemplateView):
     template_name = 'reports/activity-unit.html'
+    permission_required = 'main.view_report'
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
@@ -236,13 +237,13 @@ class CertExpireView(BaseReportView):
         certs = Cert.objects.filter(
             expires_on__gte=start,
             expires_on__lte=end,
-        ).select_related('member')
+        ).select_related('member__status', 'subtype__type')
         if type is not None:
-            certs = certs.filter(type=type)
+            certs = certs.filter(subtype__type__name=type)
 
         context = {}
         context['certs'] = certs
-        context['types'] = Cert.TYPES
+        context['types'] = CertType.objects.all()
         context['type'] = type
         context['start'] = start
         context['end'] = end

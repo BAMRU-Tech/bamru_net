@@ -450,10 +450,10 @@ class OutboundEmail(OutboundMessage):
         global_preferences = global_preferences_registry.manager()
         try:
             message = AnymailMessage(
-                subject="{}: {} [{}]".format(
-                    global_preferences['general__title_heading'],
-                    self.distribution.message.get_format_display(),
-                    self.distribution.message.time_slug),
+                subject=global_preferences['general__page_subject'].format(
+                    title=global_preferences['general__title_heading'],
+                    format=self.distribution.message.get_format_display(),
+                    time_slug=self.distribution.message.time_slug),
                 body=body,
                 to=[self.destination],
                 from_email=settings.DEFAULT_FROM_EMAIL,

@@ -113,6 +113,21 @@
         }
     });
 
+    // Every row of an API list. The API sends 100 rows a page, each with a link to the next. If a request fails,
+    // the reader is told and gets the rows read so far, so a table shows those instead of loading for ever.
+    function getAllResults(url, rows = []) {
+        return $.getJSON(url).then(function(json) {
+            rows = rows.concat(json.results);
+            if (!json.next)
+                return rows;
+            var next = new URL(json.next);  // the path alone, so the request keeps this page's scheme and host
+            return getAllResults(next.pathname + next.search, rows);
+        }, function(xhr) {
+            alert('This list did not load completely (error ' + xhr.status + '). Reload the page to try again.');
+            return rows;
+        });
+    }
+
     function DateFE( date ) {
         // Create a frontend formatted date mm/dd/yyyy
         // input: date string yyyy-mm-dd

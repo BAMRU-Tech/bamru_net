@@ -22,7 +22,6 @@ from django.urls import include, path, re_path
 from main import views
 
 import rest_framework.authtoken.views
-from rest_framework.schemas import get_schema_view
 from rest_framework_extensions import routers
 
 router = routers.ExtendedDefaultRouter()
@@ -145,12 +144,6 @@ urlpatterns = [
     re_path(r'^api-auth/', include('rest_framework.urls', namespace='rest_framework')),
     path('api-token-auth/', rest_framework.authtoken.views.obtain_auth_token),
 
-    path('openapi/', get_schema_view(
-        title="Project API",
-        description="API schema description",
-        version="1.0.0"
-    ), name='openapi-schema'),
-
     path('admin/', admin.site.urls),
 
     re_path(r'^openid/', include('oidc_provider.urls', namespace='oidc_provider')),
@@ -183,7 +176,7 @@ urlpatterns = [
     # The two activity reports come before activity-<type>, which would take their paths as types.
     path('reports/activity-member/<int:pk>/', views.ReportEventMemberView.as_view(), name='report_activity_member'),
     path('reports/activity-unit/', views.ReportUnitActivityView.as_view(), name='report_activity_unit'),
-    path('reports/activity-member/me/', views.ReportEventMemberViewSelf.as_view(), name='report_activity_member'),
+    path('reports/activity-member/me/', views.ReportEventMemberViewSelf.as_view(), name='report_activity_member_me'),
     path('reports/activity-<str:activity_type>/', views.ReportEventView.as_view(), name='report_activity'),
     path('reports/event/errors/', views.ReportEventErrorsView.as_view(), name='report_event_errors'),
     path('reports/cert/expire/', views.CertExpireView.as_view(), name='report_cert_expire'),

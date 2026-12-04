@@ -39,6 +39,8 @@ class MemberStatusType(BasePositionModel):
     is_patrol_expected = models.BooleanField(default=False) # Gets patrol signup reminders
     is_display = models.BooleanField(default=True) # show on site
     is_default = models.BooleanField(default=False) # Create new users with this type
+    is_guest = models.BooleanField(default=False) # never a member: not counted in the unit's activity
+    is_no_contact = models.BooleanField(default=False) # the activity reports never show its name or code
     color = models.CharField(max_length=15, default=None, blank=True, null=True) # display color in calendar
 
     def __str__(self):
