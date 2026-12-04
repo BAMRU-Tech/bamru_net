@@ -25,9 +25,8 @@ from django.utils.text import get_text_list
 
 from main.lib import charts
 from main.lib.counting import EVENT_TYPES, LEADING, TYPES
-from main.lib.report_settings import report_settings
+from main.lib.report_settings import report_settings, statuses_named
 from main.lib.unit_counting import DEPARTURE_SPEEDS, OTHER_STATUS, REPLY_SPEEDS, SIZES, Cuts, unit_rows
-from main.models import Member
 
 
 FEW_TIMES = 'Few operations with times logged'                  # a hover line of its own
@@ -167,15 +166,14 @@ def from_times_band(today):
 
 def status_bands():
     """A responder's status on the day, each of BANDED_STATUSES lightest for
-    the newest, named as Member.TYPES names it; any other status is grey. In
-    hover text a status follows the number it counts, of days, operations or
-    hours: '3 as Field Member'. Only a banded status is ever named, and the
-    team's rules refuse a no-contact status there (Member.NO_CONTACT), as the
-    reports never name one; any other is Other status, unnamed. Name no other
-    status here."""
-    banded, named = report_settings().BANDED_STATUSES, dict(Member.TYPES)
+    the newest, with its name; any other status is grey. In hover text a
+    status follows the number it counts, of days, operations or hours: '3 as
+    Field Member'. Only a banded status is ever named, and statuses_named
+    leaves out a no-contact one, as the reports never name one; any other is
+    Other status, unnamed. Name no other status here."""
+    named = statuses_named(report_settings().BANDED_STATUSES)
     return Bands(tuple(Band(colour, status, named[status], 'as ' + named[status])
-                       for colour, status in zip(BLUES[len(banded)], banded))
+                       for colour, status in zip(BLUES.get(len(named), ()), named))
                  + (Band('muted', OTHER_STATUS, 'Other status', 'with other status', on_scale=False),))
 
 
@@ -801,19 +799,19 @@ def _promotions_chart(rows, today):
     """How many members are promoted each year, over the year rows given, to
     one of report_settings' PROMOTIONS at a time, the first to start with;
     None without rows or promotions."""
-    if not rows or not any(any(r.promoted.values()) for r in rows):
+    named = statuses_named(report_settings().PROMOTIONS)
+    if not rows or not any(r.promoted[status] for r in rows for status in named):
         return None
-    promotions, named = report_settings().PROMOTIONS, dict(Member.TYPES)
 
     def cell(r):
         return [{'parts': [('1', r.promoted[status])], 'total': r.promoted[status],
                  'tip': ['{}: {} promotion{} to {}'.format(_in_full(r.year, today), r.promoted[status],
                                                           pluralize(r.promoted[status]), named[status])]}
-                for status in promotions]
+                for status in named]
 
     return _yearly_chart(
-        rows, today, [(status, 'Promotions to ' + named[status]) for status in promotions],
-        'Promotions to ' + ' or '.join(named[status] for status in promotions),
+        rows, today, [(status, 'Promotions to ' + name) for status, name in named.items()],
+        'Promotions to ' + ' or '.join(named.values()),
         [{'label': '', 'key': [('1', 'Members promoted')], 'cells': [cell(r) for r in rows]}],
         note='How many members are promoted each year?', name='promotions', measure_switch_label='Promoted to')
 

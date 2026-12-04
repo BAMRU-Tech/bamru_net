@@ -601,4 +601,5 @@ class MemberPageGuardTestCase(LastTableGuard, TestCase):
 
 
 class MemberPageGuardOwnTransactionTestCase(LastTableGuard, TransactionTestCase):
-    pass
+    # The member statuses the migrations add, which a flush between tests would remove.
+    serialized_rollback = True

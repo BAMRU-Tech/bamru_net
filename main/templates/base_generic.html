@@ -28,7 +28,7 @@
     <link rel="stylesheet" href="https://stackpath.bootstrapcdn.com/bootstrap/4.1.3/css/bootstrap.min.css" integrity="sha384-MCw98/SFnGE8fJT3GXwEOngsV7Zt27NXFoaoApmYm81iuXoPkFOJwJ8ERdknLPMO" crossorigin="anonymous">
     {% endblock css %}
 
-    <title>{% block title %}BAMRU.net{% endblock title %}</title>
+    <title>{% block title %}{{ TITLE_HEADING }}{% endblock title %}</title>
 
   </head>
 
@@ -113,6 +113,21 @@
         }
     });
 
+    // Every row of an API list. The API sends 100 rows a page, each with a link to the next. If a request fails,
+    // the reader is told and gets the rows read so far, so a table shows those instead of loading for ever.
+    function getAllResults(url, rows = []) {
+        return $.getJSON(url).then(function(json) {
+            rows = rows.concat(json.results);
+            if (!json.next)
+                return rows;
+            var next = new URL(json.next);  // the path alone, so the request keeps this page's scheme and host
+            return getAllResults(next.pathname + next.search, rows);
+        }, function(xhr) {
+            alert('This list did not load completely (error ' + xhr.status + '). Reload the page to try again.');
+            return rows;
+        });
+    }
+
     function DateFE( date ) {
         // Create a frontend formatted date mm/dd/yyyy
         // input: date string yyyy-mm-dd
@@ -164,7 +179,7 @@
                 }
                 return '';
             }
-            return '<a href="/member/{{ member.id }}/certs/' + row.id + '/download/' + file + '" target="_blank">' + file + '</a>'
+            return '<a href="{% url 'home' %}certs/' + row.id + '/download/" target="_blank">' + file + '</a>'
         }
         return data
     }
@@ -172,7 +187,7 @@
     </script>
 
     <div class="container-fluid">
-      {% include 'navbar.html' %}
+      {% block navbar %}{% include 'navbar.html' %}{% endblock navbar %}
       <nav class="navbar navbar-expand-sm text-primary subhead">
         {% block subheader %}{% endblock subheader %}
       </nav>
@@ -181,20 +196,6 @@
       
       {% block content %}{% endblock content %}
     </div>
-    
-    {% comment FIXME: overlaps with datatables nowrap %}
-    <footer class="footer">
-      <div class="container text-center">
-        <p />
-        <p />
-        <p />
-        <a href="https://github.com/BAMRU-Tech/bamru_net/issues" target="_blank">
-          General help</a>
-        | <a href="mailto:tech_discussion@bamru.org">BAMRU internal help</a>
-        | <small>{{RELEASE}}</small>
-      </div>
-    </footer>
-    {% endcomment %}
-    
+
   </body>
 </html>

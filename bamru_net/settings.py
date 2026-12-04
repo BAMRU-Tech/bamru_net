@@ -13,7 +13,9 @@ https://docs.djangoproject.com/en/2.0/ref/settings/
 import logging
 import os
 import sentry_sdk
+from firebase_admin import initialize_app
 from dotenv import load_dotenv, find_dotenv
+from sentry_sdk.integrations.django import DjangoIntegration
 from sentry_sdk.integrations.logging import LoggingIntegration
 
 
@@ -69,13 +71,18 @@ INSTALLED_APPS = [
     'django_q',
     'django_twilio',
     'dynamic_preferences',
+    "fcm_django",
     'imagekit',
     'oidc_provider',
     'rest_framework',
+    'rest_framework_api_key',
+    'rest_framework.authtoken',
     'rules.apps.AutodiscoverRulesConfig',
     'simple_history',
     'social_django',
     'storages',
+    # The unit's logo and icons: bamru_static, msar_static or scv_static.
+    ] + [e.strip() for e in os.environ.get('EXTRA_INSTALLED_APPS', 'bamru_static').split(',')] + [
     'main',
     'main.templatetags.filters',
     'django.contrib.admin',  # Must be after main for templates
@@ -100,6 +107,11 @@ MIDDLEWARE = [
 ]
 
 REST_FRAMEWORK = {
+    'DEFAULT_AUTHENTICATION_CLASSES': [
+        'rest_framework.authentication.TokenAuthentication',
+        'rest_framework.authentication.SessionAuthentication',
+        'rest_framework.authentication.BasicAuthentication'
+    ],
     'DEFAULT_PERMISSION_CLASSES': (
         'rest_framework.permissions.IsAuthenticated',
     ),
@@ -108,7 +120,9 @@ REST_FRAMEWORK = {
         'rest_framework.filters.SearchFilter',
         'rest_framework.filters.OrderingFilter',
     ),
-    'DEFAULT_SCHEMA_CLASS': 'rest_framework.schemas.openapi.AutoSchema'
+    'DEFAULT_SCHEMA_CLASS': 'rest_framework.schemas.openapi.AutoSchema',
+    'DEFAULT_PAGINATION_CLASS': 'rest_framework.pagination.CursorPagination',
+    'PAGE_SIZE': 100,
 }
 
 ROOT_URLCONF = 'bamru_net.urls'
@@ -135,7 +149,7 @@ TEMPLATES = [
 
 WSGI_APPLICATION = 'bamru_net.wsgi.application'
 
-if strtobool(os.environ.get("ENABLE_SECURE_PROXY_SSL_HEADER", "False")):
+if strtobool(os.environ.get("ENABLE_SECURE_PROXY_SSL_HEADER", "True")):
     SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
 
 # Database
@@ -146,6 +160,9 @@ if os.environ.get('DJANGO_DB_USE_SQLITE'):
         'default': {
             'ENGINE': 'django.db.backends.sqlite3',
             'NAME': os.environ['DJANGO_DB_NAME'],
+            'OPTIONS': {
+                'timeout': 20, # Increase timeout to 20 seconds
+            },
         }
     }
 else:
@@ -273,8 +290,13 @@ if strtobool(os.environ.get('USE_SENTRY', 'False')) or strtobool(os.environ.get(
         dsn=os.environ.get('SENTRY_DSN') or os.environ['RAVEN_DSN'],
         release=RELEASE,
         enable_logs=True,
+        # The share of requests traced (1.0 all, 0 none) and the lowest level of log sent. An empty value counts as
+        # unset, and the level may be in either case.
+        traces_sample_rate=float(os.environ.get('SENTRY_TRACES_SAMPLE_RATE') or '1.0'),
         integrations=[
-            LoggingIntegration(sentry_logs_level=logging.WARNING),
+            LoggingIntegration(sentry_logs_level=logging.getLevelNamesMapping()[
+                (os.environ.get('SENTRY_LOGS_LEVEL') or 'WARNING').upper()]),
+            DjangoIntegration(middleware_spans=True, signals_spans=True, cache_spans=True),
         ],
         # Add data like request headers and IP for users;
         # see https://docs.sentry.io/platforms/python/data-management/data-collected/ for more info
@@ -290,24 +312,35 @@ SITE_URL = '{}://{}'.format(os.environ.get('DJANGO_SCHEMA', 'https'), HOSTNAME)
 # Temporary fix for #128
 DJANGO_TWILIO_FORGERY_PROTECTION=False
 
+
+ANYMAIL = {'WEBHOOK_SECRET': os.environ.get('ANYMAIL_WEBHOOK_SECRET') or os.environ['MAILGUN_WEBHOOK_SECRET']}
+DEFAULT_FROM_EMAIL = os.environ.get('EMAIL_FROM') or os.environ['MAILGUN_EMAIL_FROM']
 if os.environ.get('MESSAGE_FILE_PATH'):
     EMAIL_BACKEND = 'django.core.mail.backends.filebased.EmailBackend'
     EMAIL_FILE_PATH = os.environ['MESSAGE_FILE_PATH']
     SMS_FILE_PATH = EMAIL_FILE_PATH
-else:
+elif os.environ.get('MAILGUN_API_KEY'):
     EMAIL_BACKEND = "anymail.backends.mailgun.EmailBackend"
     SMS_FILE_PATH = None
+    ANYMAIL.update({
+        'MAILGUN_API_KEY': os.environ['MAILGUN_API_KEY'],
+        'MAILGUN_WEBHOOK_SIGNING_KEY': os.environ['MAILGUN_WEBHOOK_SIGNING_KEY'],
+    })
+elif os.environ.get('SENDINBLUE_API_KEY'):
+    EMAIL_BACKEND = "anymail.backends.sendinblue.EmailBackend"
+    SMS_FILE_PATH = None
+    ANYMAIL.update({
+        'SENDINBLUE_API_KEY': os.environ['SENDINBLUE_API_KEY']
+    })
+else:
+    SMS_FILE_PATH = None
 
-ANYMAIL = {
-    'WEBHOOK_SECRET': os.environ['MAILGUN_WEBHOOK_SECRET'],
-    'MAILGUN_API_KEY': os.environ['MAILGUN_API_KEY'],
-    'MAILGUN_WEBHOOK_SIGNING_KEY': os.environ['MAILGUN_WEBHOOK_SIGNING_KEY'],
-}
-MAILGUN_EMAIL_FROM = os.environ['MAILGUN_EMAIL_FROM']
-DEFAULT_FROM_EMAIL = os.environ['MAILGUN_EMAIL_FROM']
+GOOGLE_MAPS_API_KEY = os.environ.get('GOOGLE_MAPS_API_KEY', '')
 
 # Used for tests
 GOOGLE_CREDENTIALS_FILE = os.environ.get('GOOGLE_CREDENTIALS_FILE', '')
+
+EXPO_APP = True
 
 Q_CLUSTER = {
     'workers': 1,
@@ -351,6 +384,11 @@ LOGGING = {
     },
     'loggers': {
         'django.db.backends': {
+            'level': 'ERROR',
+            'handlers': ['console'],
+            'propagate': False,
+        },
+        'opentelemetry': {
             'level': 'ERROR',
             'handlers': ['console'],
             'propagate': False,

@@ -39,8 +39,8 @@ from django.utils import timezone
 from main.lib import counting
 from main.lib import unit_activity as unit_report
 from main.lib.report_settings import report_settings
-from main.models import (Cert, CertSubType, CertType, DoAvailable, Distribution, Event, Member, Message, Participant,
-                         Period, RsvpTemplate, Unavailable)
+from main.models import (Cert, CertSubType, CertType, DoAvailable, Distribution, Event, Member, MemberStatusType,
+                         Message, Participant, Period, RsvpTemplate, Unavailable)
 
 # How long a value built for one moment stands for the moments after it, in seconds: an operation that finishes,
 # or an event that begins, with no edit, shows on the reports within this.
@@ -49,7 +49,7 @@ EXPIRY = 300
 # The tables each value reads. The first day's (RECORDS) take in pages, as an operation with nobody listed and no
 # page, since pages were first recorded, counts nowhere; what the unit did (UNIT_DAYS) takes in endorsements and
 # their kinds, which date joining.
-LOGGED = (Event, Period, Participant, Member)
+LOGGED = (Event, Period, Participant, Member, MemberStatusType)
 RECORDS = LOGGED + (Message, DoAvailable)
 UNIT_DAYS = LOGGED + (Cert, CertSubType, CertType)
 UNIT_REPORT = RECORDS + (Cert, CertSubType, CertType, Distribution, RsvpTemplate, Unavailable)

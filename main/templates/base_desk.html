@@ -1,0 +1,11 @@
+{% extends 'base_generic.html' %}
+{% load static %}
+
+{% block navbar %}
+
+<nav class="navbar navbar-expand-md navbar-light bg-light fixed-top">
+
+  <a class="navbar-brand" href="{% url 'desk_callout_list' %}">
+    <img id="logo" src="{% static "logo.png" %}" alt="Logo">{{ TITLE_HEADING }} - {{ user.username }}</a>
+</nav>
+{% endblock navbar %}
