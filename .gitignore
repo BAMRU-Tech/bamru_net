@@ -39,3 +39,4 @@ deploy/vault_user.yml
 .coverage
 .coverage.*
 test-reports/
+.venv
