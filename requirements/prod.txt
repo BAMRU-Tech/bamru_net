@@ -6,7 +6,7 @@ aiosignal==1.4.0
 arrow==1.4.0
 asgiref==3.10.0
 attrs==25.4.0
-azure-core==1.36.0
+azure-core==1.38.0
 azure-common==1.1.28
 azure-storage-blob==12.27.1
 azure-storage-common==2.1.0
