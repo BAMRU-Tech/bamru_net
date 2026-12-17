@@ -79,7 +79,8 @@ A kept value is used only while everything it was built from still holds:
 What it cannot see, each for at most those 5 minutes, and in the worker that holds the value:
 
 - A write that does not go through a model's full save: a queryset's `update()`, a `save(update_fields=…)`,
-  `loaddata`, or SQL run at the database. The site's code has none today. `test_no_code_of_the_site_writes_past_save` is a tripwire for the
+  `loaddata`, or SQL run at the database. The site's code has one today, the claim of an SMS or email before it
+  is sent, on tables no report reads. `test_no_code_of_the_site_writes_past_save` is a tripwire for the
   common forms of one in the site's code and its migrations, not a proof that there is none.
 - Rows of the status history deleted or cleaned up, as simple_history's clean-up commands do: the history is not
   watched at all.
