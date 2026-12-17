@@ -2,7 +2,7 @@
 import os
 import sys
 
-from bamru_net.tracing import setup_tracing
+# from bamru_net.tracing import setup_tracing
 
 
 if __name__ == "__main__":
