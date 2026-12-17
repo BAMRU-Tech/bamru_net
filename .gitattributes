@@ -1,0 +1,2 @@
+# The roster tests compare the saved export copies byte for byte, line ends included.
+main/tests/snapshots/** -text
