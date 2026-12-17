@@ -4,19 +4,19 @@ from django.test import TestCase
 from django.utils import timezone
 from dynamic_preferences.registries import global_preferences_registry
 
-from main.models import DoAvailable, Event, Member
+from main.models import DoAvailable, Event, Member, MemberStatusType
 from main.models.member import Phone
 
 
 class EventDetailEsbCopyTestCase(TestCase):
     def setUp(self):
         self.viewer = Member.objects.create(
-            username='john doe', first_name='John', last_name='Doe', status='T')
+            username='john doe', first_name='John', last_name='Doe', status=MemberStatusType.objects.get(short='T'))
         self.searcher = Member.objects.create(
-            username='jane roe', first_name='Jane', last_name='Roe', status='T')
+            username='jane roe', first_name='Jane', last_name='Roe', status=MemberStatusType.objects.get(short='T'))
         Phone.objects.create(member=self.searcher, number='415-555-0101')
         self.do = Member.objects.create(
-            username='dan duty', first_name='Dan', last_name='Duty', status='FM')
+            username='dan duty', first_name='Dan', last_name='Duty', status=MemberStatusType.objects.get(short='FM'))
         Phone.objects.create(member=self.do, number='415-555-0102')
 
         now = timezone.now()

@@ -62,14 +62,7 @@
       {% endif %}
       </p></p>
     <p><strong>Leaders:</strong>
-      {%for leader in leaders %}
-      {% if leader.id != 0 %}
-      <a href="{% url 'member_detail' leader.id %}">
-        {{ leader.name }}</a>{% if not forloop.last %}, {% endif %}
-      {% else %}
-        {{ leader.name }}{% if not forloop.last %}, {% endif %}
-      {% endif %}
-      {% endfor %}
+      {% for leader in leaders %}{% if leader.id != 0 %}<a href="{% url 'member_detail' leader.id %}">{{ leader.name }}</a>{% else %}{{ leader.name }}{% endif %}{% endfor %}
     </p>
     <p>
       <strong>Start:</strong>
@@ -264,18 +257,22 @@
             <div class="col-sm-3 col-md-3 col-lg-3 text-right" style="padding-top:4px;">
               <label for="NeedDO">NeedDO:</label>
             </div>
-            <div class="col-sm-2 col-md-2 col-lg-2">
-              <input type="checkbox" id="needDO" name="NeedDO"
-                     class="form-control form-control-sm" value="Y">
+            <div class="col-sm-2 col-md-2 col-lg-2" style="padding-top:4px;">
+              <div class="form-check form-check-inline">
+                <input type="checkbox" id="needDO" name="NeedDO"
+                       class="form-check-input" value="Y">
+              </div>
             </div>
           </div>
           <div style="margin-left: initial;margin-right: initial;" class="form-group row">
             <div class="col-sm-3 col-md-3 col-lg-3 text-right" style="padding-top:4px;">
               <label for="NeedAHC">NeedAHC:</label>
             </div>
-            <div class="col-sm-2 col-md-2 col-lg-2">
-              <input type="checkbox" id="needAHC" name="NeedAHC"
-                     class="form-control form-control-sm" value="Y">
+            <div class="col-sm-2 col-md-2 col-lg-2" style="padding-top:4px;">
+              <div class="form-check form-check-inline">
+                <input type="checkbox" id="needAHC" name="NeedAHC"
+                       class="form-check-input" value="Y">
+              </div>
             </div>
             <div style="clear:both;"></div>
           </div>
@@ -303,8 +300,7 @@
 {{ block.super }}
 <script>
   'use strict'
-  //FIXME: Where should this list come from?
-  const STATUSES = { TM: 0, FM: 0, T: 0, R: 0, S: 0, A: 0, G: 0, MA: 0 };
+  const STATUSES = { {% for s in statuses %}"{{s}}":0,{% endfor %} };
   const CURRENT_DO = {% if current_do %}{
       id: '{{ current_do.id }}',
       name: '{{ current_do.full_name|escapejs }}',
@@ -359,7 +355,7 @@ $(document).ready( function() {
                       if (row.ahc == 'true') data += '(AHC)';
                       if (row.ol == 'true') data += '(OL)';
                       if (row.logistics == 'true') data += '(Logistics)';
-                      data = '<a href="/member/' + row.member + '">' + data + '</a>';
+                      data = '<a href="{% url 'member_list' %}' + row.member + '">' + data + '</a>';
                       if (row.is_unavailable == 'True') {
                           var event_start = new Date('{{ event.start_at|date:'M j, Y' }}');
                           var event_end = new Date('{{ event.finish_at|date:'M j, Y' }}');
@@ -1069,7 +1065,7 @@ function UpdatePeriodRow(dt, row, success, error) {
     $.ajax({
         method: 'PATCH',
         contentType: 'application/json',
-        url: '/api/participants/' + pid + '/',
+        url: '{% url 'api:participant-list' %}' + pid + '/',
         data: data,
         success: function (data, status, more) {
             return true;
@@ -1110,7 +1106,7 @@ function AddMeToOP (period) {
     $.ajax({
         method: 'POST',
         contentType: 'application/json',
-        url: '/api/participants/',
+        url: '{% url 'api:participant-list' %}',
         data: data,
             success: function (response) {
                 console.log('Period add: signed-in user ');
@@ -1139,9 +1135,9 @@ function DeleteEvent ( event, title ) {
         $.ajax({
             method: 'DELETE',
             contentType: 'application/json',
-            url: '/api/events/' + event + '/',
+            url: '{% url 'api:event-list' %}' + event + '/',
         })
-        location.href = '/event/';
+        location.href = '{% url 'event_list' %}';
     }
 }
 
@@ -1159,9 +1155,9 @@ function DeleteOP (tblName, period, position ) {
         $.ajax({
             method: 'DELETE',
             contentType: 'application/json',
-            url: '/api/periods/' + period + '/',
+            url: '{% url 'api:period-list' %}' + period + '/',
             success: function () {
-                location.href='/event/' + {{ event.id }};
+                location.href='{% url 'event_list' %}' + {{ event.id }};
             },
             error: function (msg) {
                 console.log('Operational period delete failed: '+msg);
@@ -1192,7 +1188,7 @@ function DeleteParticipants ( e, dt, node, config ) {
             $.ajax({
                 method: 'DELETE',
                 contentType: 'application/json',
-                url: '/api/participants/' + members[i] + '/',
+                url: '{% url 'api:participant-list' %}' + members[i] + '/',
                 success: function () {
                     location.reload(true);
                 },

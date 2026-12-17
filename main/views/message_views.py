@@ -4,8 +4,6 @@ from datetime import datetime, timedelta
 from anymail.message import AnymailMessage
 from anymail.signals import tracking
 from django.conf import settings
-from django.contrib.auth.decorators import login_required
-from django.contrib.auth.mixins import LoginRequiredMixin
 from django.dispatch import receiver
 from django.forms.widgets import HiddenInput, Select, SelectDateWidget, Widget
 from django.http import Http404, HttpResponse, HttpResponseRedirect
@@ -19,20 +17,23 @@ from django_twilio.decorators import twilio_view
 from django_twilio.request import decompose
 from dynamic_preferences.registries import global_preferences_registry
 from twilio.twiml.messaging_response import MessagingResponse
+from rules.contrib.views import PermissionRequiredMixin
 
 from main.models import Member, Participant, Period
 
 from main.models import (Distribution, InboundSms, Message, OutboundEmail,
                          OutboundSms, RsvpTemplate)
+from main.views.member_views import MemberStatusTypeMixin
 
 logger = logging.getLogger(__name__)
 
 
-class MessageCreateBaseView(LoginRequiredMixin, generic.ListView):
+class MessageCreateBaseView(PermissionRequiredMixin, MemberStatusTypeMixin, generic.ListView):
     model = Message
     template_name = 'message_add.html'
     context_object_name = 'member_list'
     page_format = None  # to override in urls
+    permission_required = 'main.add_message'
 
     def get_queryset(self):
         """Return context for standard paging."""
@@ -148,7 +149,7 @@ class MessageCreateView(MessageCreateBaseView):
             if period_format == 'invite':
                 # Invite all, even those who are already in the event (#443).
                 # To exclude them add .exclude(participant__period=period_id)
-                members = Member.members.filter(status__in=Member.AVAILABLE_MEMBERS)
+                members = Member.members.filter(status__is_available=True)
             elif period_format == 'leave':
                 members = period.members_for_left_page()
             elif period_format == 'return':
@@ -157,7 +158,7 @@ class MessageCreateView(MessageCreateBaseView):
                 # Use .objects to allow info to guests
                 members = Member.objects.filter(participant__period=period_id)
             elif period_format == 'broadcast':
-                members = Member.members.filter(status__in=Member.AVAILABLE_MEMBERS)
+                members = Member.members.filter(status__is_available=True)
             elif period_format == 'test':
                 members = Member.members.filter(participant__period=period_id)
             else:
@@ -173,9 +174,10 @@ class MessageCreateView(MessageCreateBaseView):
         return members
 
 
-class MessageDetailView(LoginRequiredMixin, generic.DetailView):
+class MessageDetailView(PermissionRequiredMixin, generic.DetailView):
     model = Message
     template_name = 'message_detail.html'
+    permission_required = 'main.view_message'
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
@@ -216,10 +218,11 @@ class MessageDetailView(LoginRequiredMixin, generic.DetailView):
         return context
 
 
-class GenericMessageListView(generic.ListView):
+class GenericMessageListView(PermissionRequiredMixin, generic.ListView):
     model = Message
     template_name = 'message_list.html'
     context_object_name = 'message_list'
+    permission_required = 'main.view_message'
 
     def get_queryset(self):
         return super().get_queryset().select_related(
@@ -228,7 +231,7 @@ class GenericMessageListView(generic.ListView):
         )
 
 
-class MessageListView(LoginRequiredMixin, GenericMessageListView):
+class MessageListView(GenericMessageListView):
     paginate_by = 15
     ordering = ['-created_at']
 
@@ -238,9 +241,10 @@ class MessageListView(LoginRequiredMixin, GenericMessageListView):
         context['sortOrder'] = '2, "dsc"'
         return context
 
-class InboundSmsListView(LoginRequiredMixin, generic.ListView):
+class InboundSmsListView(PermissionRequiredMixin, generic.ListView):
     template_name = 'inbound_list.html'
     context_object_name = 'inbound_list'
+    permission_required = 'main.view_message'
 
     def get_queryset(self):
         qs = InboundSms.objects.all()
@@ -252,7 +256,7 @@ class InboundSmsListView(LoginRequiredMixin, generic.ListView):
         return qs.order_by('-created_at')
 
 
-class MessageInboxView(LoginRequiredMixin, GenericMessageListView):
+class MessageInboxView(GenericMessageListView):
     def get_queryset(self):
         """Return event list within the last year """
         qs = super().get_queryset().filter(created_at__gte=timezone.now() - timedelta(days=365))
@@ -262,7 +266,7 @@ class MessageInboxView(LoginRequiredMixin, GenericMessageListView):
         return qs.order_by('-created_at')
 
 
-class MessageEventView(LoginRequiredMixin, GenericMessageListView):
+class MessageEventView(GenericMessageListView):
     def get_queryset(self):
         qs = super().get_queryset()
         event_id = self.kwargs.get('event_id', None)
@@ -402,7 +406,7 @@ def sms(request):
                 body='{}\nFrom: {} ({})'.format(
                     twilio_request_body, sms.member, twilio_request.from_),
                 to=[global_preferences['google__do_group']],
-                from_email=settings.MAILGUN_EMAIL_FROM,
+                from_email=settings.DEFAULT_FROM_EMAIL,
             )
             message.send()
         except Exception as e:
@@ -443,14 +447,15 @@ def handle_outbound_email_tracking(sender, event, esp_name, **kwargs):
     email.save()
 
 
-class ActionBecomeDo(LoginRequiredMixin, generic.ListView):
+class ActionBecomeDo(PermissionRequiredMixin, MemberStatusTypeMixin, generic.ListView):
     model = Message
     template_name = 'message_add.html'
     context_object_name = 'member_list'
+    permission_required = 'main.add_message'
 
     def get_queryset(self):
         """Return the member list."""
-        return Member.objects.filter(status__in=Member.DO_SHIFT_MEMBERS).order_by('id')
+        return Member.members.filter(status__is_do_eligible=True).order_by('id')
 
     def get_context_data(self, **kwargs):
         """Return context for become DO"""

@@ -3,13 +3,13 @@ from datetime import timedelta
 from django.test import TestCase
 from django.utils import timezone
 
-from main.models import Event, Member
+from main.models import Event, Member, MemberStatusType
 
 
 class ActivityDetailReportTestCase(TestCase):
     def test_total_column_shows_member_hours_across_events(self):
         member = Member.objects.create(
-            username='jane roe', first_name='Jane', last_name='Roe', status='T')
+            username='jane roe', first_name='Jane', last_name='Roe', status=MemberStatusType.objects.get(short='T'))
         left = timezone.now() - timedelta(days=7)
         for hours in (2, 3):
             event = Event.objects.create(
