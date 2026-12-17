@@ -112,7 +112,7 @@ twilio==9.8.4
 typing_extensions==4.15.0
 tzdata==2025.2
 uritemplate==4.2.0
-urllib3==2.5.0
+urllib3==2.8.0
 vobject==0.9.6.1
 wcwidth==0.2.5
 whitenoise==6.0.0
