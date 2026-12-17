@@ -156,9 +156,9 @@ class Event(BaseModel):
     published = models.BooleanField(
         default=False,
         help_text=(
-            'Published events will appear on bamru.org as trainings. '
-            'They will also appear in Google calendar. '
-            'Do not publish Operations, Meetings, or Community events.'
+            'Published events appear on the public website and the public calendar, '
+            'as well as the team calendar. '
+            'Only publish events the public should see.'
         )
     )
     gcal_id = models.CharField(max_length=255, blank=True, null=True)  # deprecated: we are switching to gcal event IDs derived from our own event IDs
