@@ -1,7 +1,12 @@
 from django.contrib import admin
 from django.contrib.auth.admin import UserAdmin
+from fcm_django.models import FCMDevice
+from fcm_django.admin import DeviceAdmin as FCMDeviceAdmin
+from rest_framework_api_key.models import APIKey
+from rest_framework_api_key.admin import APIKeyModelAdmin
 from simple_history.admin import SimpleHistoryAdmin
 from .models import *
+from .lib import push
 
 # Register your models here.
 
@@ -52,6 +57,11 @@ class MemberAdmin(MemberUserAdmin):
         ]
 
 
+@admin.register(MemberStatusType)
+class MemberStatusTypeAdmin(admin.ModelAdmin):
+    list_display = ('short','long','position')
+
+
 class ParticipantInline(InlineDefaults):
     model = Participant
 
@@ -73,6 +83,53 @@ class PeriodAdmin(SimpleHistoryAdmin):
         ]
 
 
+@admin.register(OperationTypesAvailable)
+class OperationTypesAvailableAdmin(admin.ModelAdmin):
+    list_display = ('name', 'enabled',)
+
+
+@admin.register(Patrol)
+class PatrolAdmin(SimpleHistoryAdmin):
+    list_display = ('member', 'start_at',)
+
+
+class AccessCodeLocationInline(InlineDefaults):
+    model = AccessCodeLocation
+
+
+@admin.register(AccessCode)
+class AccessCodeAdmin(admin.ModelAdmin):
+    list_display = ('name', 'code', 'verified_good', 'last_verified_at', 'notes', 'keywords', 'updated_at')
+    search_fields = ('name', 'code', 'notes', 'keywords')
+    inlines = [AccessCodeLocationInline]
+
+
+@admin.register(EventNotificationsAvailable)
+class EventNotificationsAvailableAdmin(admin.ModelAdmin):
+    list_display = ('name',)
+
+
+@admin.register(RadioChannelsAvailable)
+class RadioChannelsAvailableeAdmin(admin.ModelAdmin):
+    list_display = ('name', 'is_primary', 'is_additional')
+
+
+@admin.register(CalloutResponseOption)
+class CalloutResponseOptionAdmin(admin.ModelAdmin):
+    list_display = ('response', 'is_attending')
+
+
+@admin.register(CalloutResponse)
+class CalloutResponseAdmin(admin.ModelAdmin):
+    list_display = ('period', 'created_at', 'member', 'response')
+    search_fields = ['member', 'period']
+
+@admin.register(CalloutLog)
+class CalloutLogAdmin(admin.ModelAdmin):
+    list_display = ('event', 'created_at', 'member', 'message')
+    search_fields = ['member', 'event']
+
+
 class CertSubTypeInline(InlineDefaults):
     model = CertSubType
 
@@ -90,6 +147,11 @@ class DoAvailableAdmin(admin.ModelAdmin):
 
 class DistributionInline(InlineDefaults):
     model = Distribution
+
+
+@admin.register(RsvpTemplate)
+class RsvpTemplateAdmin(admin.ModelAdmin):
+    list_display = ('name', 'prompt',)
 
 
 @admin.register(Message)
@@ -114,6 +176,19 @@ class DataFileAdmin(admin.ModelAdmin):
 class MemberPhotoAdmin(admin.ModelAdmin):
     list_display = ('name', 'file', 'created_at', 'member')
     search_fields = ['member',]
+
+@admin.register(Webhook)
+class WebhookAdmin(admin.ModelAdmin):
+    list_display = ('hook','url')
+
+@admin.register(RemoteServer)
+class RemoteServerAdmin(admin.ModelAdmin):
+    list_display = ('name',)
+
+admin.site.unregister(APIKey)
+@admin.register(RemoteServerAPIKey)
+class RemoteServerAPIKeyModelAdmin(APIKeyModelAdmin):
+    pass
 
 # Documents
 @admin.register(DocumentTemplate)
@@ -140,3 +215,44 @@ class AhcLogAdmin(admin.ModelAdmin):
 class LogisticsSpreadsheetAdmin(admin.ModelAdmin):
     list_display = ('event', 'url',)
     readonly_fields = ('url', )
+
+# FCM
+admin.site.unregister(FCMDevice)
+@admin.register(FCMDevice)
+class CustomFCMDeviceAdmin(FCMDeviceAdmin):
+    actions = (
+        "enable",
+        "disable",
+        'send_test_message_callout',
+        'send_test_message_callout_resolved',
+        'send_test_message_log',
+        'send_test_message_announcement',
+    )
+
+    def _send_test_message(self, request, queryset, channel, critical=False):
+        title = "Test message"
+        body = "Sending message type of: " + channel
+        push.load_firebase()
+        m = push.generate_push_message_firebase(
+            title, body, {'title': title, 'body': body}, channel, critical)
+        response = push.send_push_message_devices_firebase(queryset, m)
+        return self._send_deactivated_message(
+                    request, response, len(response.deactivated_registration_ids), False
+                )
+
+
+    def send_test_message_callout(self, request, queryset):
+        return self._send_test_message(request, queryset, "callout", True)
+    send_test_message_callout.short_description = "Send test message - callout"
+
+    def send_test_message_callout_resolved(self, request, queryset):
+        return self._send_test_message(request, queryset, "callout-resolved", True)
+    send_test_message_callout_resolved.short_description = "Send test message - callout-resolved"
+
+    def send_test_message_log(self, request, queryset):
+        return self._send_test_message(request, queryset, "log")
+    send_test_message_log.short_description = "Send test message - log"
+
+    def send_test_message_announcement(self, request, queryset):
+        return self._send_test_message(request, queryset, "announcement")
+    send_test_message_announcement.short_description = "Send test message - announcement"
