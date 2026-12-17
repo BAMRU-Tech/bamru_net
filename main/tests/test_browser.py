@@ -1,0 +1,189 @@
+"""The pages' own scripts, run in a real browser against a test server on this machine.
+
+The sweep opens every page the URL sweep opens for an officer, and fails on a script error, on a request the page
+makes to the site that fails, and on any request that is not a GET. Then a few tests use the pages with the most
+script.
+
+The pages load jQuery, Bootstrap and DataTables from the internet, so these tests are skipped when one of them
+cannot be fetched. They are skipped too when no browser is installed. In CI they fail where they would skip."""
+import os
+from datetime import date, timedelta
+from unittest import mock
+
+from django.conf import settings
+from django.contrib.staticfiles.testing import StaticLiveServerTestCase
+from django.db import connections
+from django.test import Client, override_settings
+from django.utils import timezone
+from model_mommy import mommy
+
+try:
+    from playwright.sync_api import Error as BrowserError, sync_playwright
+except ImportError:
+    BrowserError, sync_playwright = Exception, None
+
+from main.models import Event, Member, Participant
+from main.tests.migration_data import KeepsMigrationData
+from main.tests.test_url_sweep import make_records, path_of
+
+# A script every page loads. If it cannot be fetched, no page's scripts run.
+LOADED_BY_EVERY_PAGE = 'https://code.jquery.com/jquery-3.3.1.min.js'
+
+# Chrome asks for this on a page that names no icon, and the Chromium that Playwright installs does not, so a
+# missing one is not counted.
+ASKED_FOR_BY_SOME_BROWSERS = '/favicon.ico'
+
+# KNOWN FAULTS: the script errors the pages give today. They are not counted until the fault is fixed, and the fix
+# removes the row. The route, and a part of each message it gives.
+KNOWN_FAULTS = {
+    'member/<int:pk>/history': ('UpdateSubheaderBasedOnSettings is not defined',),  # Its table calls it unmade.
+}
+
+
+class BrowserTestCase(KeepsMigrationData, StaticLiveServerTestCase):
+    def cannot_run(self, why):
+        """Skip the test, or in CI, where the browser tests must run, fail it."""
+        if os.environ.get('CI'):
+            self.fail(why)
+        self.skipTest(why)
+
+    def setUp(self):
+        if not sync_playwright:
+            self.cannot_run('Playwright is not installed. `pip install -r requirements/test.txt` installs it.')
+        # The pages' error reports go nowhere.
+        self.enterContext(override_settings(JAVASCRIPT_DSN=''))
+        # The browser's driver runs an event loop in this thread. While it runs, Django takes the test for async
+        # code and gives it a database connection of its own. So the driver runs only inside each test, and
+        # Django sets up and clears the database around it as for any other test.
+        self.enterContext(mock.patch.dict(os.environ, DJANGO_ALLOW_ASYNC_UNSAFE='true'))
+        self.playwright = sync_playwright().start()
+        self.addCleanup(self.playwright.stop)  # Closes the browser too.
+        self.addCleanup(connections.close_all)
+        self.page = self.launch_browser().new_page(base_url=self.live_server_url)
+        try:
+            self.page.request.get(LOADED_BY_EVERY_PAGE, timeout=10000)
+        except BrowserError:
+            self.cannot_run('The pages load their scripts from the internet, which cannot be reached.')
+        make_records(self)
+        self.log_in(self.officer)
+        # What the page did wrong while a test used it, and what it could not fetch from the internet.
+        self.faults, self.not_fetched = [], []
+        self.page.on('requestfailed', lambda request: self.note_not_fetched(request.url))
+        self.page.on('pageerror', lambda error: self.faults.append('script error: {}'.format(error)))
+        self.page.on('console', self.note_console_error)
+        self.page.on('response', self.note_failed_response)
+        self.page.on('request', self.note_request_that_is_not_a_get)
+
+    def launch_browser(self):
+        """Playwright's own Chromium, or else the Chrome installed on this machine."""
+        try:
+            return self.playwright.chromium.launch()
+        except BrowserError:
+            pass
+        try:
+            return self.playwright.chromium.launch(channel='chrome')
+        except BrowserError:
+            self.cannot_run('No browser is installed. `playwright install chromium` installs one.')
+
+    def log_in(self, member):
+        client = Client()
+        client.force_login(member)
+        self.page.context.add_cookies([{'name': settings.SESSION_COOKIE_NAME, 'url': self.live_server_url,
+                                        'value': client.cookies[settings.SESSION_COOKIE_NAME].value}])
+
+    def to_the_site(self, url):
+        return url.startswith(self.live_server_url)
+
+    def note_not_fetched(self, url):
+        if not self.to_the_site(url):
+            self.not_fetched.append(url)
+
+    def note_console_error(self, message):
+        url = message.location.get('url', '')
+        if message.type != 'error' or url.endswith(ASKED_FOR_BY_SOME_BROWSERS):
+            return
+        # The browser also reports here each file it could not fetch. Those from the internet are in not_fetched.
+        if message.text.startswith('Failed to load resource') and not self.to_the_site(url):
+            return
+        self.faults.append('console error: {} ({})'.format(message.text, url))
+
+    def note_failed_response(self, response):
+        if response.url.endswith(ASKED_FOR_BY_SOME_BROWSERS):
+            return
+        if response.status >= 400:
+            self.note_not_fetched(response.url)
+        if self.to_the_site(response.url) and response.status >= 400:
+            self.faults.append('{} from {}'.format(response.status, response.url[len(self.live_server_url):]))
+
+    def note_request_that_is_not_a_get(self, request):
+        if self.to_the_site(request.url) and request.method != 'GET':
+            self.faults.append('{} to {}'.format(request.method, request.url[len(self.live_server_url):]))
+
+    def open(self, path):
+        """Open a page and wait until its scripts have fetched what they show."""
+        self.page.goto(path)
+        self.page.wait_for_load_state('networkidle')
+        if self.not_fetched:
+            self.cannot_run('The page could not fetch {} from the internet.'.format(', '.join(self.not_fetched)))
+
+
+class BrowserSweepTestCase(BrowserTestCase):
+    def test_no_page_has_a_script_error(self):
+        client = Client()
+        client.force_login(self.officer)
+        for route in self.routes:
+            path = path_of(route, self.values[self.member])
+            # A download or a redirect has no scripts to run.
+            if not client.get(path).get('Content-Type', '').startswith('text/html'):
+                continue
+            with self.subTest(route=route):
+                self.faults.clear()
+                self.open(path)
+                known = KNOWN_FAULTS.get(route, ())
+                unknown = [fault for fault in self.faults if not any(part in fault for part in known)]
+                self.assertEqual(unknown, [], 'Fix it, or name it in KNOWN_FAULTS with the reason.')
+
+
+class BrowserPagesTestCase(BrowserTestCase):
+    def setUp(self):
+        super().setUp()
+        Member.objects.filter(pk=self.member.pk).update(first_name='Bea', last_name='Browser')
+        tomorrow = timezone.now() + timedelta(days=1)
+        # The member's event shares the member's id (make_records).
+        Event.objects.filter(pk=self.member.pk).update(title='Browser training', start_at=tomorrow,
+                                                       finish_at=tomorrow + timedelta(hours=2))
+        self.event = Event.objects.get(pk=self.member.pk)
+
+    def test_the_event_list_shows_a_coming_event(self):
+        self.open('/event/')
+        self.assertIn('Browser training', self.page.locator('#Upcoming').inner_text())
+        self.assertEqual(self.faults, [])
+
+    def test_the_member_list_shows_a_member(self):
+        self.open('/member/')
+        self.assertIn('Bea Browser', self.page.locator('table').first.inner_text())
+        self.assertEqual(self.faults, [])
+
+    def test_the_event_page_shows_who_is_on_a_period(self):
+        mommy.make(Participant, member=self.member, period=self.event.period_set.get())
+        self.open('/event/{}/'.format(self.event.id))
+        self.assertIn('Bea Browser', self.page.locator('#dTbl1').inner_text())
+        self.assertEqual(self.faults, [])
+
+    def test_the_new_event_form_starts_today_and_cannot_finish_before_it_starts(self):
+        self.open('/event/add/')
+        start, finish = self.page.locator('#id_start_at_0'), self.page.locator('#id_finish_at_0')
+        today = date.today()
+        self.assertEqual((start.input_value(), finish.input_value()), (today.isoformat(), today.isoformat()))
+        later = (today + timedelta(days=3)).isoformat()
+        start.fill(later)
+        start.blur()
+        self.assertEqual(finish.input_value(), later)
+
+    def test_the_event_edit_form_keeps_the_events_dates(self):
+        self.open('/event/{}/edit/'.format(self.event.id))
+        shown = (self.page.locator('#id_start_at_0').input_value(), self.page.locator('#id_finish_at_0').input_value())
+        saved = (timezone.localtime(self.event.start_at).date().isoformat(),
+                 timezone.localtime(self.event.finish_at).date().isoformat())
+        self.assertEqual(shown, saved)
+        self.assertEqual(self.faults, [])

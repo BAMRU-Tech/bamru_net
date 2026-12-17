@@ -1,0 +1,2 @@
+# Saved export copies are compared byte for byte, line ends included.
+main/tests/snapshots/** -text
