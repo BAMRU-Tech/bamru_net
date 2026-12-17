@@ -1,4 +1,4 @@
-from bamru_net.tracing import setup_tracing
+# from bamru_net.tracing import setup_tracing
 
 
 def post_fork(server, worker):

@@ -1,7 +1,5 @@
 from django.conf import settings
-from django.contrib.auth.decorators import login_required
-from django.contrib.auth.mixins import LoginRequiredMixin
-from django.core.exceptions import PermissionDenied
+from django.db import connection, transaction
 from django.db.models import Prefetch
 from django import forms
 from django.forms import widgets
@@ -9,30 +7,44 @@ from django.forms.formsets import BaseFormSet
 from django.forms.models import inlineformset_factory, modelform_factory, modelformset_factory
 from django.http import HttpResponse, HttpResponseRedirect
 from django.shortcuts import get_object_or_404
+from django.template.loader import render_to_string
 from django.urls import reverse, reverse_lazy
 from django.utils import timezone
 from django.views import generic
 from rules.contrib.views import PermissionRequiredMixin
 
-from main.models import Address, Cert, Email, EmergencyContact,Member, Phone, Unavailable
+from main.lib import report_cache
+from main.lib.counting import member_latest
+from main.lib.report_settings import report_settings
+from main.models import Address, Cert, Email, EmergencyContact, Member, MemberStatusType, Phone, Unavailable
 from main.views.file_views import download_file_helper
 
 from django.forms.widgets import HiddenInput, Select, Widget, SelectDateWidget
 
 import datetime
+import math
+import time
+from contextlib import contextmanager
 from datetime import timedelta
 
 import logging
 logger = logging.getLogger(__name__)
 
 
-from django_datatables_view.base_datatable_view import BaseDatatableView
 from django.utils.html import escape
 
+class MemberStatusTypeMixin:
+    def get_context_data(self, *args, **kwargs):
+        context = super(MemberStatusTypeMixin, self
+                        ).get_context_data(*args, **kwargs)
+        context['member_status_types'] = (
+            MemberStatusType.displayed.all().order_by('position'))
+        return context
 
-class MemberListView(LoginRequiredMixin, generic.ListView):
+class MemberListView(PermissionRequiredMixin, MemberStatusTypeMixin, generic.ListView):
     template_name = 'member_list.html'
     context_object_name = 'member_list'
+    permission_required = 'main.view_member'
 
     def get_queryset(self):
         """Return the member list."""
@@ -43,18 +55,70 @@ class MemberListView(LoginRequiredMixin, generic.ListView):
         )
 
 
-class MemberDetailView(LoginRequiredMixin, generic.DetailView):
+@contextmanager
+def _within(seconds):
+    """On Postgres, the statements run inside have `seconds` between them, if
+    not 0: each is given what is left of them as its statement_timeout (SET
+    LOCAL, as a function, which takes a parameter), and one begun with none
+    left is not run. So inside a transaction, and ended before it is. Time
+    spent between the statements counts; nothing ends a wait that is not in
+    the database. On SQLite and other backends, nothing."""
+    if not seconds or connection.vendor != 'postgresql':
+        yield
+        return
+    deadline = time.monotonic() + seconds
+
+    def within_what_is_left(execute, sql, params, many, context):
+        left = deadline - time.monotonic()
+        if left <= 0:
+            raise TimeoutError('No time left of {} seconds'.format(seconds))
+        # On the database's own cursor, as one of Django's would come back through here.
+        milliseconds = str(math.ceil(left * 1000))
+        context['cursor'].cursor.execute("SELECT set_config('statement_timeout', %s, true)", [milliseconds])
+        return execute(sql, params, many, context)
+
+    with connection.execute_wrapper(within_what_is_left):
+        yield
+
+
+class MemberDetailView(PermissionRequiredMixin, generic.DetailView):
     model = Member
     template_name = 'member_detail.html'
+    permission_required = 'main.view_member'
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
+        # The page holds the member's contact details, so the Activity section never breaks it: if building the
+        # section fails, the page shows without it, as it did before the reports, and the error is logged.
+        try:
+            context['activity'] = self.activity()
+        except Exception:
+            logger.exception('Member page of member %s: the Activity section is left out', self.object.pk)
         return context
 
+    def activity(self):
+        """The Activity section, the Last table, as HTML: the template rendered
+        here, so that nothing of it is left to run later in the page. Built
+        in a transaction of its own (a savepoint, in one already open), so
+        that a database error in it leaves the connection as it was for the
+        rest of the page; its queries together within the team's time limit
+        on Postgres (LAST_TABLE_SECONDS, _within); and rolled back, as it
+        only reads (the reports' cache is in memory, not the database), so
+        that the limit ends with it, as it would not with a savepoint
+        released into the transaction around it."""
+        now = timezone.now()
+        with transaction.atomic():
+            with _within(report_settings().LAST_TABLE_SECONDS):
+                latest = member_latest(self.object, now, report_cache.records_from(now))
+                html = render_to_string('member_latest.html', {'latest': latest})
+            transaction.set_rollback(True)
+        return html
 
-class MemberHistoryView(LoginRequiredMixin, generic.DetailView):
+
+class MemberHistoryView(PermissionRequiredMixin, generic.DetailView):
     model = Member
     template_name = 'member_history.html'
+    permission_required = 'main.view_member'
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
@@ -215,7 +279,7 @@ class MemberAddView(PermissionRequiredMixin, generic.edit.FormView):
                 'username': '{} {}'.format(
                     form.cleaned_data['first_name'],
                     form.cleaned_data['last_name']).lower(),
-                'status': 'G',
+                'status': MemberStatusType.objects.get(is_default=True),
                 'is_active': False,
             })
         if created:
@@ -226,14 +290,15 @@ class MemberAddView(PermissionRequiredMixin, generic.edit.FormView):
         return HttpResponseRedirect(m.get_absolute_url())
 
 
-class MemberPhotoView(LoginRequiredMixin, generic.DetailView):
+class MemberPhotoView(PermissionRequiredMixin, generic.DetailView):
     model = Member
     template_name = 'member_photos.html'
+    permission_required = 'main.view_memberphoto'
 
-
-class AvailableListView(LoginRequiredMixin, generic.ListView):
+class AvailableListView(PermissionRequiredMixin, MemberStatusTypeMixin, generic.ListView):
     template_name = 'available_list.html'
     context_object_name = 'member_list'
+    permission_required = 'main.view_unavailable'
 
     # TODO split this into a Mixin shared with DoAbstractView and API
     def get_date_param(self, name):
@@ -253,14 +318,14 @@ class AvailableListView(LoginRequiredMixin, generic.ListView):
         today = self.date
         unavailable_set = Unavailable.objects.filter(
             end_on__gte=today).order_by('start_on')
-        qs = Member.objects.prefetch_related(
+        qs = Member.members.prefetch_related(
             Prefetch('unavailable_set',
                      queryset=unavailable_set,
                      to_attr='unavailable_filtered'),
             'role_set',
         )
 
-        qs = qs.filter(status__in=Member.AVAILABLE_MEMBERS).order_by('id')
+        qs = qs.filter(status__is_available=True).order_by('id')
 
         for m in qs:
             m.days = ['' for x in range(self.days)]
@@ -291,9 +356,10 @@ class AvailableListView(LoginRequiredMixin, generic.ListView):
                               for d in range(self.days)]
         return context
 
-class MemberAvailabilityListView(LoginRequiredMixin, generic.ListView):
+class MemberAvailabilityListView(PermissionRequiredMixin, generic.ListView):
     template_name = 'member_availability_list.html'
     context_object_name = 'availability_list'
+    permission_required = 'main.view_unavailable'
 
     def get_queryset(self):
         """Return the availability list."""
@@ -307,13 +373,15 @@ class MemberAvailabilityListView(LoginRequiredMixin, generic.ListView):
         return context
 
 
-class DoMemberDetailView(LoginRequiredMixin, generic.DetailView):
+class DoMemberDetailView(PermissionRequiredMixin, generic.DetailView):
     model = Member
     template_name = 'member_do_availability_list.html'
+    permission_required = 'main.view_doavailable'
     
 
-class DoMyAvailabilityView(LoginRequiredMixin, generic.DetailView):
+class DoMyAvailabilityView(PermissionRequiredMixin, generic.DetailView):
     template_name = 'member_do_availability_list.html'
+    permission_required = 'main.view_doavailable'
 
     def get_object(self):
         return get_object_or_404(Member, pk=self.request.user.id)
