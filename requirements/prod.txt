@@ -23,7 +23,7 @@ charset-normalizer==2.0.12
 coreschema==0.0.4
 cryptography==41.0.5
 defusedxml==0.7.1
-Django==5.2.7
+Django==5.2.20
 django-anymail==13.1
 django-appconf==1.1.0
 django-bootstrap4==25.2
