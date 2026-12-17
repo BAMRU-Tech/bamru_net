@@ -12,7 +12,7 @@ from main.lib.activity import _cell, glossary, member_activity
 from main.lib.charts import hours_text
 from main.lib.counting import activity_rows, member_entries, records_from, reported_events
 from main.lib.report_settings import report_settings
-from main.models import DoAvailable, Event, Member, Participant, Period
+from main.models import DoAvailable, Event, MemberStatusType, Participant, Period
 from main.tests.helpers import NOW, ActivityTestCase, PageTestCase, when
 
 
@@ -361,28 +361,30 @@ class ReportPagesTestCase(PageTestCase):
 
     def test_the_guests_entry_names_guest_statuses_but_no_no_contact_one_whatever_the_statuses(self):
         # Another site's guest statuses, added to ours (the default bands name ours): the guest ones that are not
-        # no-contact are named, in the order of Member.TYPES; with none of them, no names at all. What counts as a
-        # guest is still GUESTS, no-contact or not.
-        types = Member.TYPES + (('V', 'Visitor'), ('VX', 'Visitor Hidden'), ('O', 'Observer'))
+        # no-contact are named, in their order; with none of them, no names at all. What counts as a guest is still
+        # is_guest, no-contact or not.
+        statuses = MemberStatusType.objects
+        for position, (short, long) in enumerate((('V', 'Visitor'), ('VX', 'Visitor Hidden'), ('O', 'Observer')), 20):
+            statuses.create(short=short, long=long, position=position)
         for guests, no_contact, said in (
                 (('V', 'VX', 'O'), ('VX',), 'a guest status, such as Visitor or Observer,'),
                 (('V', 'VX'), ('VX',), 'a guest status, such as Visitor,'),
                 (('VX',), ('VX',), 'a guest status,'),
                 (('V', 'O'), (), 'a guest status, such as Visitor or Observer,')):
-            with self.subTest(guests=guests, no_contact=no_contact), \
-                    mock.patch.object(Member, 'TYPES', types), mock.patch.object(Member, 'GUESTS', guests), \
-                    mock.patch.object(Member, 'NO_CONTACT', no_contact):
+            with self.subTest(guests=guests, no_contact=no_contact):
+                statuses.update(is_guest=False, is_no_contact=False)
+                statuses.filter(short__in=guests).update(is_guest=True)
+                statuses.filter(short__in=no_contact).update(is_no_contact=True)
                 self.assertTrue(dict(glossary())['Guests'].startswith('Those whose status today is ' + said + ' and '))
 
     def test_no_page_of_the_reports_names_a_no_contact_status(self):
         # Members of each no-contact status, with time beside a member's, and a guest's: the unit report, each one's
         # member report and the Activity section of their member page (the page's own status field is not the
         # reports') never say a no-contact status's name, nor its code as a word, in text, titles or labels.
-        self.assertEqual(Member.NO_CONTACT, ('MN', 'GN'))
-        names = [label for code, label in Member.TYPES if code in Member.NO_CONTACT]
-        self.assertEqual(names, ['Member No-contact', 'Guest No-contact'])
-        said = re.compile('|'.join([re.escape(n) for n in names] + [r'no.contact'] +
-                                   [r'\b{}\b'.format(code) for code in Member.NO_CONTACT]), re.I)
+        no_contact = dict(MemberStatusType.objects.filter(is_no_contact=True).values_list('short', 'long'))
+        self.assertEqual(no_contact, {'MN': 'Member No-contact', 'GN': 'Guest No-contact'})
+        said = re.compile('|'.join([re.escape(name) for name in no_contact.values()] + [r'no.contact'] +
+                                   [r'\b{}\b'.format(code) for code in no_contact]), re.I)
         people = [self.make_member(name, status) for name, status in (('Mona', 'MN'), ('Gene', 'GN'), ('Gail', 'G'))]
         self.make_event('operation', when(2024, 3, 10), attended=[self.member, *people])
         self.make_event('training', when(2024, 4, 10), attended=[self.other, *people])
@@ -390,11 +392,11 @@ class ReportPagesTestCase(PageTestCase):
         client.force_login(self.other)
         pages = {'unit report': client.get(reverse('report_activity_unit')).content.decode()}
         for person in people + [self.member]:
-            pages['member report of ' + person.status] = client.get(
+            pages['member report of ' + person.status.short] = client.get(
                 reverse('report_activity_member', args=[person.id])).content.decode()
             page = client.get(person.get_absolute_url()).content.decode()
             start = page.index('<strong>Activity</strong>')
-            pages['member page Activity of ' + person.status] = page[start:page.index('called off.</small></p>', start)]
+            pages['member page Activity of ' + person.status.short] = page[start:page.index('called off.</small></p>', start)]
         for name, page in pages.items():
             with self.subTest(name):
                 self.assertIn('<th scope="row">Guests</th>' if 'report' in name else 'Training', page)
@@ -535,7 +537,7 @@ class ReportPagesTestCase(PageTestCase):
                          'the second date, so all 6 hours are shown on that date. When a logged time has hours on a '
                          'date that does not count for it, they are added to the nearest date that does: for 8am '
                          'Saturday to 1am Sunday, all 17 hours are shown on Saturday. No hours are lost this way.')
-        # The guest statuses named, but never a no-contact one (Member.NO_CONTACT).
+        # The guest statuses named, but never a no-contact one.
         self.assertEqual(glossed['Guests'],
                          'Those whose status today is a guest status, such as Guest or Guest Alum, and members before '
                          'the day they joined: the date of their T endorsement, or with no date, the year its comment '

@@ -12,7 +12,7 @@ from main.lib.counting import TYPES, first_year, joined_on, operations_that_ran,
 from main.lib.report_settings import report_settings
 from main.lib.unit_activity import _tenure_columns, _year_columns, early_band, unit_activity
 from main.lib.unit_counting import MemberTenure, unit_entries, unit_rows
-from main.models import (Distribution, Event, Member, Message, Participant, Period,
+from main.models import (Distribution, Event, Member, MemberStatusType, Message, Participant, Period,
                          RsvpTemplate, Unavailable)
 from main.tests.helpers import NOW, ActivityTestCase, every_operation, when
 
@@ -519,13 +519,13 @@ class UnitActivityTestCase(ActivityTestCase):
 
     def test_responders_by_the_status_they_held_on_the_day(self):
         self.make_event('operation', when(2024, 2, 7), attended=[self.member, self.third], ahc=[self.other])
-        self.third.status = 'FM'
+        self.third.status = MemberStatusType.objects.get(short='FM')
         self.third.save()
         self.make_event('operation', when(2024, 6, 14), attended=[self.member, self.third,
                                                                   self.make_member('Dee', 'R')])
         history = Member.history.model.objects
         history.update(history_date=when(2024, 1, 1))
-        history.filter(id=self.third.id, status='FM').update(history_date=when(2024, 5, 1))
+        history.filter(id=self.third.id, status__short='FM').update(history_date=when(2024, 5, 1))
         # Before statuses were kept, the member's endorsements say they were a Field Member.
         self.make_event('operation', when(2023, 6, 14), attended=[self.member])
         self.endorse(self.member, 'FM', date(2020, 1, 1))
@@ -1339,7 +1339,7 @@ class UnitActivityTestCase(ActivityTestCase):
         # whose time on the team ran to their last training.
         self.endorse(cal, 'T', date(2023, 1, 1))
         self.make_event('training', when(2024, 4, 10), attended=[cal])
-        Member.objects.filter(id=cal.id).update(status='MA')
+        Member.objects.filter(id=cal.id).update(status=MemberStatusType.objects.get(short='MA'))
         dee = self.make_member('Dee', 'MN')
         self.endorse(dee, 'T', date(2022, 1, 1))
         self.make_event('training', when(2022, 2, 1), attended=[dee])
@@ -1596,7 +1596,7 @@ class UnitActivityTestCase(ActivityTestCase):
             self.page(event, when(2024, month, 7), 'Immediate callout', 'Available?', {self.member: 60})
         self.make_event('operation', when(2024, 5, 7), no_time=[self.member])       # did not run
         # Which operations ran is read from the entries already read, not asked again.
-        with self.assertNumQueries(18):
+        with self.assertNumQueries(19):
             unit_rows(NOW)
 
     def test_days_after_today_do_not_count_yet(self):
@@ -1924,9 +1924,9 @@ class UnitActivityTestCase(ActivityTestCase):
         history = Member.history.model.objects
         history.filter(id=self.third.id).delete()
         for status, month in (('FM', 5), ('TM', 6)):        # first recorded in May, then made TM in June
-            self.third.status = status
+            self.third.status = MemberStatusType.objects.get(short=status)
             self.third.save()
-            history.filter(id=self.third.id, status=status).update(history_date=when(2024, month, 1))
+            history.filter(id=self.third.id, status__short=status).update(history_date=when(2024, month, 1))
         self.assertEqual(self.years()[2024].status_days, {'T': 0, 'FM': 2, 'TM': 0, 'other': 0})
 
     def test_an_operation_belongs_to_the_local_year_it_started(self):
@@ -1936,10 +1936,10 @@ class UnitActivityTestCase(ActivityTestCase):
 
     def test_a_status_change_counts_from_its_local_day(self):
         self.make_event('operation', self.local(2024, 1, 31, 12), attended=[self.third], hours=4)
-        self.third.status = 'FM'
+        self.third.status = MemberStatusType.objects.get(short='FM')
         self.third.save()
         # A Field Member from 9pm on 31 January, local time: 1 February in UTC.
-        Member.history.filter(id=self.third.id, status='FM').update(history_date=self.local(2024, 1, 31, 21))
+        Member.history.filter(id=self.third.id, status__short='FM').update(history_date=self.local(2024, 1, 31, 21))
         self.assertEqual(self.years()[2024].status_days, {'T': 0, 'FM': 1, 'TM': 0, 'other': 0})
 
     def test_an_event_attended_on_two_periods_is_one_event_attended(self):

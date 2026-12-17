@@ -2,8 +2,11 @@ import datetime
 
 from .models import *
 from .tasks import message_send, set_do
+from django.core.exceptions import ObjectDoesNotExist
 from django.core.files.base import ContentFile
+from django.db.models import Count
 from django.urls import reverse
+from django.utils import timezone
 from rest_framework import exceptions, serializers
 from rest_framework.validators import UniqueTogetherValidator
 from collections import defaultdict
@@ -32,6 +35,14 @@ class WriteOnceMixin:
         return extra_kwargs
 
 
+class WritableSlugRelatedField(serializers.SlugRelatedField):
+    def to_internal_value(self, data):
+        # Return or create the object directly during DRF's validation phase
+        obj, created = self.get_queryset().get_or_create(
+            **{self.slug_field: data})
+        return obj
+
+
 class CreatePermModelSerializer(serializers.ModelSerializer):
     """Check object permissions on create."""
     def create(self, validated_data):
@@ -44,26 +55,50 @@ class CreatePermModelSerializer(serializers.ModelSerializer):
         return super(CreatePermModelSerializer, self).create(validated_data)
 
 
+class PhoneSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Phone
+        fields = ('id', 'member', 'position', 'type', 'number', 'display_number')
+
+class MemberStatusTypeSerializer(serializers.HyperlinkedModelSerializer):
+    class Meta:
+        model = MemberStatusType
+        fields = ('id', 'short', 'long', 'position', 'color',
+                  'is_current', 'is_available', 'is_display',
+                  )
+
 class MemberSerializer(serializers.HyperlinkedModelSerializer):
+    status = serializers.StringRelatedField()
+    phone_set = PhoneSerializer(many=True, read_only=True)
+    emp = serializers.CharField(source='v9',
+        required=False, allow_blank=True, allow_null=True)
+    color = serializers.SerializerMethodField()
     class Meta:
         model = Member
-        read_only_fields = ('username', 'full_name', 'status', 'status_order',
+        read_only_fields = ('username', 'full_name', 'status', 'status_order', 'color',
                             'roles', 'role_order',
-                            'display_email', 'display_phone', 'short_name',
+                            'display_email', 'display_phone', 'short_name', 'last_name',
+                            'is_current',  'is_available', 'is_patrol_eligible', 'is_display',
                             'is_unavailable', 'is_staff', 'is_superuser',)
-        fields = ('id', 'dl', 'ham', 'v9', 'is_current_do',
-                  'last_login',) + read_only_fields
+        fields = ('id', 'dl', 'ham', 'emp', 'is_current_do',
+                  'last_login', 'phone_set', ) + read_only_fields
+
+    def get_color(self, member):
+        return member.status_color
 
 
 class ParticipantMemberSerializer(serializers.HyperlinkedModelSerializer):
     # does not include is_unavailable since we cannot prefetch it
+    status = serializers.StringRelatedField()
+    emp = serializers.CharField(source='v9',
+        required=False, allow_blank=True, allow_null=True)
     class Meta:
         model = Member
         read_only_fields = ('username', 'full_name', 'status', 'status_order',
                             'roles', 'role_order',
                             'display_email', 'display_phone', 'short_name',
                             'is_staff', 'is_superuser',)
-        fields = ('id', 'dl', 'ham', 'v9', 'is_current_do',
+        fields = ('id', 'dl', 'ham', 'emp', 'is_current_do',
                   'last_login',) + read_only_fields
 
 
@@ -76,6 +111,7 @@ class BareUnavailableSerializer(WriteOnceMixin, serializers.ModelSerializer):
 
 class MemberUnavailableSerializer(serializers.HyperlinkedModelSerializer):
     busy = serializers.SerializerMethodField()
+    status = serializers.StringRelatedField()
 
     def get_busy(self, member):
         busy = member.filtered_unavailable_set
@@ -98,6 +134,7 @@ class CertSerializer(WriteOnceMixin, CreatePermModelSerializer):
 
 class MemberCertSerializer(serializers.HyperlinkedModelSerializer):
     certs = serializers.SerializerMethodField()
+    status = serializers.StringRelatedField()
 
     def get_certs(self, member):
         certs = []
@@ -119,6 +156,7 @@ class MemberCertSerializer(serializers.HyperlinkedModelSerializer):
                     result = 'TemplateError'
                 c = DisplayCert()
                 c.type = cert_type.name
+                c.type_display = cert_type.display_name
                 c.description = result
                 c.count = 1
                 certs.append(dataclasses.asdict(c))
@@ -217,6 +255,40 @@ class PeriodParticipantSerializer(serializers.ModelSerializer):
         return instance
 
 
+
+class PatrolSerializer(serializers.ModelSerializer):
+    member = ParticipantMemberSerializer(required=False, read_only=True)
+    color = serializers.SerializerMethodField()
+    class Meta:
+        model = Patrol
+        fields = ('id', 'member', 'start_at', 'finish_at', 'description', 'color',)
+
+    def get_color(self, patrol):
+        return patrol.member.status_color
+
+    def create(self, validated_data):
+        # default to current user
+        member_id=self.context['request'].user.id
+
+        # Remove validate member data so DRF doesn't try to update child.
+        validated_data.pop('member', [])
+
+        # Get the raw data so we get the originally submitted id.
+        member_data = self.initial_data.get('member', [])
+        if member_data:
+            member_id = member_data.get('id')
+        patrol = Patrol.objects.create(member_id=member_id, **validated_data)
+        return patrol
+
+    def update(self, instance, validated_data):
+        validated_data.pop('member', [])
+        member_data = self.initial_data.get('member', [])
+        if member_data:
+            member_id = member_data.get('id')
+            instance.member_id = member_id
+        return super().update(instance, validated_data)
+
+
 class DistributionSerializer(serializers.ModelSerializer):
     class Meta:
         model = Distribution
@@ -279,12 +351,22 @@ class InboundSmsSerializer(serializers.ModelSerializer):
         fields = read_only_fields
 
 
-class MemberPhotoSerializer(WriteOnceMixin, CreatePermModelSerializer):
+class BaseFileSerializer(WriteOnceMixin, CreatePermModelSerializer):
+    def create(self, validated_data):
+        validated_data['size'] = validated_data['file'].size
+        validated_data['name'] = validated_data['file'].name
+        if '.' in validated_data['file'].name:
+            validated_data['extension'] = validated_data['file'].name.split('.')[-1]
+        validated_data['content_type'] = validated_data['file'].content_type
+        return super().create(validated_data)
+
+
+class MemberPhotoSerializer(BaseFileSerializer):
     class Meta:
         model = MemberPhoto
         read_only_fields = ('name', 'extension', 'size', 'content_type')
         write_once_fields = ('member', 'file')
-        fields = ('id', 'url', 'file', 'member', 'position', 'created_at', 'updated_at', 'name', 'extension', 'size', 'content_type', 'original_url', 'medium_url', 'thumbnail_url', 'gallery_thumb_url')
+        fields = ('id', 'file', 'member', 'position', 'created_at', 'updated_at', 'name', 'extension', 'size', 'content_type', 'original_url', 'medium_url', 'thumbnail_url', 'gallery_thumb_url')
 
     file = serializers.ImageField(write_only=True)
 
@@ -302,10 +384,287 @@ class MemberPhotoSerializer(WriteOnceMixin, CreatePermModelSerializer):
         url = reverse('member_photo_download', args=[obj.id, format])
         return self.context['request'].build_absolute_uri(url)
 
+
+# For App
+
+class LocationCoordinatesSerializer(serializers.Serializer):
+    lat = serializers.CharField(required=False, allow_blank=True, allow_null=True)
+    long = serializers.CharField(source='lon',
+        required=False, allow_blank=True, allow_null=True)
+
+class LocationAddressSerializer(serializers.Serializer):
+    street = serializers.CharField(source='location_address',
+         required=False, allow_blank=True, allow_null=True)
+    city = serializers.CharField(source='location_city',
+         required=False, allow_blank=True, allow_null=True)
+    state = serializers.CharField(source='location_state',
+         required=False, allow_blank=True, allow_null=True)
+    zip = serializers.CharField(source='location_zip',
+         required=False, allow_blank=True, allow_null=True)
+
+class LocationSerializer(serializers.Serializer):
+    text = serializers.CharField(source='location',
+         required=False, allow_blank=True, allow_null=True)
+    coordinates = LocationCoordinatesSerializer(source='*', required=False)
+    address = LocationAddressSerializer(source='*', required=False)
+
+
+class CalloutMemberSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Member
+        fields = ('id', 'first_name', 'last_name', 'full_name', 'username',
+                  'mobile_phone')
+        read_only_fields = ('mobile_phone',)
+
+class CalloutResponseSerializer(serializers.ModelSerializer):
+    member = CalloutMemberSerializer()
+
+    class Meta:
+        model = CalloutResponse
+        read_only_fields = ('created_at',)
+        fields = ('id', 'response', 'member') + read_only_fields
+
+class CalloutResponsePostSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = CalloutResponse
+        fields = ('id', 'response')
+
+
+class CalloutPeriodSerializer(serializers.ModelSerializer):
+    op = serializers.IntegerField(source='position')
+    responses = CalloutResponseSerializer(
+        source='calloutresponse_set', many=True, read_only=True)
+    class Meta:
+        model = Period
+        fields = ('id', 'op', 'responses')
+
+
+class EventNotificationsAvailableSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = EventNotificationsAvailable
+        fields = ('id', 'position', 'name')
+
+class RadioChannelsAvailableSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = RadioChannelsAvailable
+        fields = ('id', 'position', 'name', 'is_primary', 'is_additional')
+
+class OperationTypesAvailableSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = OperationTypesAvailable
+        fields = ('id', 'position', 'name', 'enabled', 'icon', 'color')
+
+class CalloutResponseOptionSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = CalloutResponseOption
+        fields = ('id', 'position', 'response', 'is_attending', 'color')
+
+
+class DataFileSerializer(BaseFileSerializer):
+    class Meta:
+        model = DataFile
+        read_only_fields = ('name', 'extension', 'size', 'content_type')
+        write_once_fields = ('member', 'file')
+        fields = ('id', 'file', 'member', 'event', 'created_at', 'name', 'extension', 'size', 'content_type')
+    member = CalloutMemberSerializer(required=False)
+
+
+class CalloutListSerializer(serializers.ModelSerializer):
+    operation_type = serializers.CharField(source='operation_type.name', allow_null=True)
+    operation_type_icon = serializers.CharField(source='operation_type.icon', allow_null=True)
+    operation_type_color = serializers.CharField(source='operation_type.color', allow_null=True)
+    location = LocationSerializer(source='*', required=False)
+    my_response = serializers.SerializerMethodField()
+    responded = serializers.SerializerMethodField()
+    log_count = serializers.SerializerMethodField()
+    log_last_id = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Event
+        read_only_fields = ('created_at',)
+        fields = ('id', 'title',
+                  'operation_type', 'operation_type_icon', 'operation_type_color',
+                  'my_response', 'responded',
+                  'log_count', 'log_last_id',
+                  'status', 'location',
+        ) + read_only_fields
+
+    def create(self, validated_data, **kwargs):
+        validated_data['type'] = 'operation'
+        return super().create(validated_data, **kwargs)
+
+    def get_my_response(self, obj):
+        period = obj.period_set.first()
+        if not period:
+            return None
+        if hasattr(period, 'my_response'): # First try to use annotation from api_views
+            if not period.my_response:
+                return None
+            return period.my_response[0].response
+        try:
+            response = CalloutResponse.objects.get(
+                period=period, member=self.context['request'].user)
+        except KeyError:  # Not being used in a request context - no user available.
+            return None
+        except ObjectDoesNotExist:  # No response for this user.
+            return None
+        return response.response
+
+    def get_responded(self, obj):
+        period = obj.period_set.first()
+        if not period:
+            return []
+        if not hasattr(period, 'responses'):
+            return CalloutResponse.objects.filter(period__event=obj).order_by('response').values('response').annotate(total=Count('response'))
+        # Use 'responses' annotation from api_views to avoid N+1 query
+        responded = {}
+        for r in period.responses:
+            if r.response in responded:
+                responded[r.response] += 1
+            else:
+                responded[r.response] = 1
+        return [{"response": key, "total": value} for key,value in responded.items()]
+
+
+    def get_log_count(self, obj):
+        if hasattr(obj, 'calloutlog_count'): # First try to use annotation from api_views
+            return obj.calloutlog_count
+        return obj.calloutlog_set.all().count()
+
+    def get_log_last_id(self, obj):
+        if not self.get_log_count(obj):
+            return 0
+        if hasattr(obj, 'calloutlog_max_id'): # First try to use annotation from api_views
+            return obj.calloutlog_max_id
+        return obj.calloutlog_set.order_by('-id').first().id
+
+
+class CalloutDetailSerializer(CalloutListSerializer):
+    operation_type = serializers.SlugRelatedField(slug_field='name', queryset=OperationTypesAvailable.objects.all())
+    last_log_timestamp = serializers.SerializerMethodField()
+    operational_periods = CalloutPeriodSerializer(
+        source='period_set', many=True, read_only=True)
+    files = DataFileSerializer(
+        source='datafile_set', many=True, read_only=True)
+    notifications_made = serializers.SlugRelatedField(
+        many=True,
+        queryset=EventNotificationsAvailable.objects.all(),
+        slug_field='name',
+        required=False)
+    additional_radio_channels = WritableSlugRelatedField(
+        many=True,
+        queryset=RadioChannelsAvailable.objects.all(),
+        slug_field='name',
+        required=False)
+    created_by = CalloutMemberSerializer(required=False, read_only=True)
+
+    class Meta:
+        model = Event
+        read_only_fields = ('created_by', 'created_at',)
+        fields = ('id', 'title', 'operation_type', 'description',
+                  'my_response', 'responded',
+                  'subject', 'subject_contact',
+                  'informant', 'informant_contact',
+                  'handling_unit', 'notifications_made',
+                  'radio_channel', 'additional_radio_channels',
+                  'status', 'resolution',
+                  'log_count', 'log_last_id', 'last_log_timestamp',
+                  'location',
+                  'operational_periods',
+                  'files',
+        ) + read_only_fields
+
+    def get_last_log_timestamp(self, obj):
+        latest = obj.calloutlog_set.filter(event=obj).order_by('-id').first()
+        if latest is not None:
+            return latest.created_at
+        return None
+
+
+class CalloutLogSerializer(serializers.ModelSerializer):
+    member = CalloutMemberSerializer(required=False)
+    location = LocationSerializer(source='*', required=False)
+
+    class Meta:
+        model = CalloutLog
+        read_only_fields = ('created_at',)
+        fields = ('id', 'key', 'type', 'event', 'member', 'message', 'location', 'update') + read_only_fields
+
+    def validate(self, attrs):
+        user = self.context['request'].user
+        event = attrs.get('event')
+        message = attrs.get('message')
+        key = attrs.get('key')
+
+        if key and CalloutLog.objects.filter(member=user, event=event, message=message, key=key).exists():
+            raise ValidationError({"detail": "duplicate log message."})
+        return attrs
+
+
+class RoundedDecimalField(serializers.DecimalField):
+    def validate_precision(self, value):
+        if self.decimal_places is not None:
+            value = round(value, self.decimal_places)
+        return super().validate_precision(value)
+
+
+class AccessCodeLocationSerializer(serializers.ModelSerializer):
+    id = serializers.IntegerField(required=False)
+    latitude = RoundedDecimalField(max_digits=9, decimal_places=6, coerce_to_string=False)
+    longitude = RoundedDecimalField(max_digits=9, decimal_places=6, coerce_to_string=False)
+
+    class Meta:
+        model = AccessCodeLocation
+        fields = ['id', 'latitude', 'longitude', 'label']
+
+
+class AccessCodeSerializer(serializers.ModelSerializer):
+    locations = AccessCodeLocationSerializer(many=True, required=False)
+
+    class Meta:
+        model = AccessCode
+        fields = [
+            'id',
+            'name',
+            'code',
+            'notes',
+            'last_verified_at',
+            'verified_good',
+            'keywords',
+            'locations',
+            'created_at',
+            'updated_at',
+        ]
+
     def create(self, validated_data):
-        validated_data['size'] = validated_data['file'].size
-        validated_data['name'] = validated_data['file'].name
-        if '.' in validated_data['file'].name:
-            validated_data['extension'] = validated_data['file'].name.split('.')[-1]
-        validated_data['content_type'] = validated_data['file'].content_type
-        return super().create(validated_data)
+        locations_data = validated_data.pop('locations', [])
+        access_code = AccessCode.objects.create(**validated_data)
+
+        for loc_data in locations_data:
+            loc_data.pop('id', None)
+            AccessCodeLocation.objects.create(access_code=access_code, **loc_data)
+
+        return access_code
+
+    def update(self, instance, validated_data):
+        locations_data = validated_data.pop('locations', None)
+
+        # Update scalar fields
+        instance.name = validated_data.get('name', instance.name)
+        instance.code = validated_data.get('code', instance.code)
+        instance.notes = validated_data.get('notes', instance.notes)
+        instance.last_verified_at = validated_data.get('last_verified_at', instance.last_verified_at)
+        instance.verified_good = validated_data.get('verified_good', instance.verified_good)
+        instance.keywords = validated_data.get('keywords', instance.keywords)
+        instance.save()
+
+        # Update nested locations if provided
+        if locations_data is not None:
+            # Delete existing locations not in payload, then create/update
+            instance.locations.all().delete()
+            for loc_data in locations_data:
+                loc_data.pop('id', None)
+                AccessCodeLocation.objects.create(access_code=instance, **loc_data)
+
+        return instance
+

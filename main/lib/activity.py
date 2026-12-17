@@ -10,7 +10,7 @@ from django.utils.text import get_text_list
 from main.lib import charts
 from main.lib.counting import EVENT_TYPES, LEADING, TYPES, activity_rows, pages_from
 from main.lib.report_settings import ReportSettings, report_settings
-from main.models import Member
+from main.models import MemberStatusType
 
 
 
@@ -32,8 +32,8 @@ def glossary(member_report=False, records_from=None):
     def example(text):
         return text if examples else ''
     paged_from = pages_from()
-    # The guest statuses, named as examples: a no-contact one (Member.NO_CONTACT) is never named on the reports.
-    named = [label for code, label in Member.TYPES if code in Member.GUESTS and code not in Member.NO_CONTACT]
+    # The guest statuses, named as examples: a no-contact one is never named on the reports.
+    named = list(MemberStatusType.objects.filter(is_guest=True, is_no_contact=False).values_list('long', flat=True))
     guests = 'a guest status' + (', such as ' + get_text_list(named, 'or') if named else '')
     terms = [
         ('Logged time',
