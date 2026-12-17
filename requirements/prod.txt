@@ -69,7 +69,7 @@ MarkupSafe==1.1.1
 msgpack==1.2.3
 multidict==6.9.1
 oauth2client==4.1.3
-oauthlib==3.3.1
+oauthlib==4.0.1
 packaging==26.4
 persisting-theory==1.0
 phonenumbers==8.12.50
