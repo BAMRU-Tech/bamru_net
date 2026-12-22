@@ -388,11 +388,12 @@ LOGGING = {
             'handlers': ['console'],
             'propagate': False,
         },
-        'opentelemetry': {
-            'level': 'ERROR',
-            'handlers': ['console'],
-            'propagate': False,
-        },
+        # Tracing is off (see bamru_net/tracing.py).
+        # 'opentelemetry': {
+        #     'level': 'ERROR',
+        #     'handlers': ['console'],
+        #     'propagate': False,
+        # },
         # Default runserver request logging
         'django.server': DEFAULT_LOGGING['loggers']['django.server'],
         # Project logging

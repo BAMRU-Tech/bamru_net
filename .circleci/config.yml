@@ -34,7 +34,7 @@ jobs:
       # Download and cache dependencies
       - restore_cache:
           keys:
-          - v3-dependencies-{{ checksum "requirements/prod.txt" }}-{{ checksum "requirements/opentelemetry.txt" }}-{{ checksum "requirements/test.txt" }}-{{ .Environment.CIRCLE_JOB }}
+          - v3-dependencies-{{ checksum "requirements/prod.txt" }}-{{ checksum "requirements/test.txt" }}-{{ .Environment.CIRCLE_JOB }}
           # fallback to using the latest cache if no exact match is found
           #- v1-dependencies-
 
@@ -57,7 +57,7 @@ jobs:
           paths:
             - ./venv
             - ~/.cache/ms-playwright
-          key: v3-dependencies-{{ checksum "requirements/prod.txt" }}-{{ checksum "requirements/opentelemetry.txt" }}-{{ checksum "requirements/test.txt" }}-{{ .Environment.CIRCLE_JOB }}
+          key: v3-dependencies-{{ checksum "requirements/prod.txt" }}-{{ checksum "requirements/test.txt" }}-{{ .Environment.CIRCLE_JOB }}
 
       - run:
           name: wait for db

@@ -90,21 +90,6 @@
     "value": "X_SECRET_X"
   },
   {
-    "name": "OTEL_EXPORTER_OTLP_ENDPOINT",
-    "slotSetting": false,
-    "value": "X_SECRET_X"
-  },
-  {
-    "name": "OTEL_EXPORTER_OTLP_HEADERS",
-    "slotSetting": false,
-    "value": "X_SECRET_X"
-  },
-  {
-    "name": "OTEL_SERVICE_NAME",
-    "slotSetting": false,
-    "value": "bamrunet-django"
-  },
-  {
     "name": "RAVEN_DSN",
     "slotSetting": false,
     "value": "X_SECRET_X"
