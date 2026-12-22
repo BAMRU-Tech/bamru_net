@@ -7,6 +7,7 @@ from django.core.files.base import ContentFile
 from django.db.models import Count
 from django.urls import reverse
 from django.utils import timezone
+from dynamic_preferences.registries import global_preferences_registry
 from rest_framework import exceptions, serializers
 from rest_framework.validators import UniqueTogetherValidator
 from collections import defaultdict
@@ -250,8 +251,15 @@ class PeriodParticipantSerializer(serializers.ModelSerializer):
         was_ahc = self.instance is not None and self.instance.ahc
         instance = super().save(**kwargs)
         if instance.ahc and not was_ahc:
-            logger.info('Calling set_do {}'.format(instance.member.pk))
-            async_task(set_do, instance.member.pk, True)
+            # Only a recent event's AHC becomes DO: ticking AHC while tidying an old roster shouldn't.
+            days = global_preferences_registry.manager()['general__ahc_do_days']
+            event = instance.period.event
+            if event.finish_at >= timezone.now() - datetime.timedelta(days=days):
+                logger.info('Calling set_do {}'.format(instance.member.pk))
+                async_task(set_do, instance.member.pk, True)
+            else:
+                logger.info('Not calling set_do {}: event {} ended more than {} days ago'.format(
+                    instance.member.pk, event.pk, days))
         return instance
 
 
