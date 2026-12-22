@@ -275,8 +275,8 @@ class OutboundMessage(BaseModel):
     # from retrying a failed send. This is so that if there is
     # something strange with one recepient that causes a crash, when
     # the worker restarts, it can continue sending the remainder in
-    # the queue. It does NOT protect for thread safety. As written,
-    # only one SMS worker may run at a time.
+    # the queue. send() sets it in one UPDATE that only one worker can
+    # win, so a row is sent once even when two workers reach it.
     sending_started = models.BooleanField(default=False)
     delivered = models.BooleanField(default=False)
 
@@ -316,11 +316,10 @@ class OutboundSms(OutboundMessage):
 
     # @tracer.start_as_current_span("sms_send")
     def send(self):
-        if self.sending_started:
+        if not OutboundSms.objects.filter(pk=self.pk, sending_started=False).update(sending_started=True):
             logger.error('send() called twice on sms {}'.format(self.pk))
             return
         self.sending_started = True
-        self.save()
         e164 = self.e164
         self.destination = e164
         logger.info('Sending text to {} from {}: {}'.format(
@@ -438,11 +437,10 @@ class OutboundEmail(OutboundMessage):
 
     # @tracer.start_as_current_span("email_send")
     def send(self):
-        if self.sending_started:
+        if not OutboundEmail.objects.filter(pk=self.pk, sending_started=False).update(sending_started=True):
             logger.error('send() called twice on email {}'.format(self.pk))
             return
         self.sending_started = True
-        self.save()
         logger.info('Sending email to {}'.format(self.email.address))
         self.destination = self.email.address
         body = self.distribution.text

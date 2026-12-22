@@ -36,14 +36,15 @@ def http_get(url):
 def message_send(message_id):
     """Task to actually do the message sending.
 
-    The message_id is only for logging purposes. We do not want any
-    state needed in the message queue.
+    Sends the unsent SMS and email of the one message it was queued
+    for, so sites that share a database each send their own pages,
+    with links to themselves.
     """
     logger.info('Running message_send triggered by {}'.format(message_id))
     # TODO: separate worker threads for sms/email
-    for sms in OutboundSms.unsent.all():
+    for sms in OutboundSms.unsent.filter(distribution__message=message_id):
         sms.send()
-    for email in OutboundEmail.unsent.all():
+    for email in OutboundEmail.unsent.filter(distribution__message=message_id):
         email.send()
 
 def send_cert_notice(cert, text, author, cc=[]):
@@ -58,6 +59,7 @@ def send_cert_notice(cert, text, author, cc=[]):
         dist = Distribution.objects.create(
             message=message, member=dest, send_email=True)
         dist.queue(None)
+    async_task(message_send, message.pk)
 
 # @shared_task
 def cert_notice_check():
@@ -97,9 +99,6 @@ def cert_notice_check():
         send_cert_notice(cert, text, oo, [oo])
         cert.expired_notice_sent_at = now
         cert.save()
-
-    if cert90.count() + cert30.count() + cert0.count() > 0:
-        async_task(message_send, 'certs')
 
 
 # @shared_task
@@ -196,7 +195,7 @@ def patrol_reminder_email(message):
     for member in _members_without_patrol(first, last):
         dist = Distribution.objects.create(message=message_object, member=member, send_email=True)
         dist.queue(None)
-    async_task(message_send, 'patrol_reminder')
+    async_task(message_send, message_object.pk)
 
 # @shared_task
 def patrol_monthly_summary(message):
@@ -236,4 +235,4 @@ def patrol_monthly_summary(message):
     for member in Member.objects.select_related('status').filter(status__is_patrol_eligible=True):
         dist = Distribution.objects.create(message=message_object, member=member, send_email=True)
         dist.queue(None)
-    async_task(message_send, 'patrol_summary')
+    async_task(message_send, message_object.pk)
