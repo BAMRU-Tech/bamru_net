@@ -42,7 +42,7 @@ django-timezone-field==7.1
 django-twilio==0.14.3.4a1
 djangorestframework==3.18.2
 djangorestframework-api-key==2.3.0
-docutils==0.14
+docutils==0.23.1
 drf-extensions==0.8.0
 fcm-django==2.2.1
 firebase-admin==6.3.0
