@@ -5,6 +5,8 @@
 1. Install the requirements, with Python 3.13: `pip install -r requirements/test.txt`.
 2. Copy `dot_env.sample` to `.env`. Its settings use SQLite, so no database server is needed.
 3. Run `python manage.py test main`. The few tests that need API keys are skipped.
+4. The browser tests (`main/tests/test_browser.py`) use Chrome if the machine has it, or the browser that
+   `playwright install chromium` installs. Without a browser or the internet, the test run skips them.
 
 ## Another team's rules
 

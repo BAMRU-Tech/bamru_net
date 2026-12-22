@@ -5,6 +5,15 @@
 version: 2.1
 jobs:
   build:
+    parameters:
+      # The unit whose logo and icons the job installs. Each unit that runs this code gets a job.
+      unit_app:
+        type: string
+        default: bamru_static
+      # Only the BAMRU job measures coverage: measuring slows the tests, and both units' jobs run the same code.
+      coverage:
+        type: boolean
+        default: true
     docker:
       # specify the version you desire here
       # use `-browsers` prefix for selenium tests, e.g. `3.6.1-browsers`
@@ -25,7 +34,7 @@ jobs:
       # Download and cache dependencies
       - restore_cache:
           keys:
-          - v1-dependencies-{{ checksum "requirements.txt" }}-{{ .Environment.CIRCLE_JOB }}
+          - v3-dependencies-{{ checksum "requirements/prod.txt" }}-{{ checksum "requirements/opentelemetry.txt" }}-{{ checksum "requirements/test.txt" }}-{{ .Environment.CIRCLE_JOB }}
           # fallback to using the latest cache if no exact match is found
           #- v1-dependencies-
 
@@ -36,10 +45,19 @@ jobs:
             . venv/bin/activate
             pip install -r requirements/test.txt
 
+      # The browser tests (main/tests/test_browser.py) drive this Chromium. The cache keeps the download; each run
+      # installs the system packages Chromium needs.
+      - run:
+          name: install the test browser
+          command: |
+            . venv/bin/activate
+            playwright install --with-deps chromium
+
       - save_cache:
           paths:
             - ./venv
-          key: v1-dependencies-{{ checksum "requirements.txt" }}-{{ .Environment.CIRCLE_JOB }}
+            - ~/.cache/ms-playwright
+          key: v3-dependencies-{{ checksum "requirements/prod.txt" }}-{{ checksum "requirements/opentelemetry.txt" }}-{{ checksum "requirements/test.txt" }}-{{ .Environment.CIRCLE_JOB }}
 
       - run:
           name: wait for db
@@ -54,8 +72,16 @@ jobs:
           name: run tests
           command: |
             . venv/bin/activate
-            python manage.py makemigrations
-            python manage.py test
+            # This step fails if a model change has no migration.
+            python manage.py makemigrations --check --dry-run
+            # The canary test always fails. If this run passes, a failing test cannot fail the build.
+            if python manage.py test main.tests.gate_canary 2> /tmp/canary.txt || ! grep -q "FAILED (failures=1)" /tmp/canary.txt; then
+              cat /tmp/canary.txt
+              echo "The canary test did not run and fail, so this build cannot catch failing tests."
+              exit 1
+            fi
+            # The tests run on both of the machine's processors.
+            <<# parameters.coverage >>coverage run<</ parameters.coverage >><<^ parameters.coverage >>python<</ parameters.coverage >> manage.py test --parallel 2
           environment:
             # Many of these aren't used in testing, but the django app expects
             # them in the environment.
@@ -68,7 +94,7 @@ jobs:
             DJANGO_DB_PASS: postgres
             DJANGO_DB_HOST: 127.0.0.1
 
-            EXTRA_INSTALLED_APPS: bamru_static
+            EXTRA_INSTALLED_APPS: << parameters.unit_app >>
 
             MESSAGE_FILE_PATH: /tmp
             LOG_ROOT: /tmp
@@ -83,11 +109,40 @@ jobs:
             CELERY_BROKER_URL: 'amqp://bnet:bnet_pass@localhost:5672/bnet'
 
 
-      - store_artifacts:
-          path: test-reports
-          destination: test-reports
+      # This step reports to reviewers and never fails the build. It prints overall coverage, lists the lines this
+      # branch changes that no test runs, and saves the full report as an artifact.
+      - when:
+          condition: << parameters.coverage >>
+          steps:
+            - run:
+                name: coverage report
+                command: |
+                  . venv/bin/activate
+                  coverage combine
+                  coverage report
+                  coverage xml -o test-reports/coverage.xml
+                  coverage html -d test-reports/coverage
+                  git fetch origin main && diff-cover test-reports/coverage.xml --compare-branch=origin/main ||
+                    echo "Could not compare with main."
+
+            - store_artifacts:
+                path: test-reports
+                destination: test-reports
+
+      # This step fails when the branch deletes, renames, or skips a test that main has, or changes a snapshot, unless
+      # a commit message on the branch says why.
+      - run:
+          name: check changes to existing tests
+          when: always
+          command: |
+            git fetch origin main
+            python scripts/check_test_changes.py
 
 workflows:
   workflow:
     jobs:
       - build
+      - build:
+          name: build-malibu
+          unit_app: msar_static
+          coverage: false
