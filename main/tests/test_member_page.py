@@ -1,5 +1,4 @@
 """The member page's table of the last day of each type attended (counting.member_latest)."""
-import time
 from contextlib import nullcontext
 from datetime import date, datetime, timedelta, timezone as dt_timezone
 from unittest import mock, skipIf, skipUnless
@@ -18,6 +17,7 @@ from main.lib.counting import (NotRun, activity_rows, departure_entries, joined_
 from main.lib.unit_counting import unit_rows
 from main.models import Address, EmergencyContact, Event, Participant, Period, Phone
 from main.tests.helpers import NOW, ActivityTestCase, PageTestCase, when
+from main.tests.migration_data import KeepsMigrationData
 
 
 class MemberLatestTestCase(ActivityTestCase):
@@ -480,6 +480,10 @@ class LastTableGuard:
         EmergencyContact.objects.create(member=self.member, name='Kin Test', number='4155550199', type='Mobile')
         self.client.force_login(self.other)
         self.limits = []
+        # The test owns the time limit's clock. The clock moves only when a test advances it, so a busy machine uses
+        # up none of the limit.
+        self.clock = self.enterContext(mock.patch('main.views.member_views.time')).monotonic
+        self.clock.return_value = 0
 
     def page(self):
         """The member page, which shows, whatever the section does, with the member's contact details."""
@@ -504,13 +508,18 @@ class LastTableGuard:
         self.assertIn(cause, logs.output[0])
 
     def slowed(self, *waits):
-        """member_latest, after each of `waits`, seconds waited in the database, as the test's data is too small
-        for any of the table's queries to take long; the limit in force is read before each."""
+        """Make member_latest run one slow query for each of `waits`, the seconds the query takes, as the test's
+        data is too small for any of the table's queries to take long. The stand-in reads the limit in force before
+        each query. A query within the limit adds its time to the clock; a query past the limit waits in the
+        database, which cuts it off."""
         def slowed(*args):
             for wait in waits:
-                self.limits.append(self.limit())
-                with connection.cursor() as cursor:
-                    cursor.execute('SELECT pg_sleep(%s)', [wait])
+                limit = self.limit()
+                self.limits.append(limit)
+                if 0 < limit < wait:
+                    with connection.cursor() as cursor:
+                        cursor.execute('SELECT pg_sleep(%s)', [wait])
+                self.clock.return_value += wait
             return member_latest(*args)
         return mock.patch('main.views.member_views.member_latest', slowed)
 
@@ -539,28 +548,29 @@ class LastTableGuard:
     @skipUnless(POSTGRES, "statement_timeout is Postgres's")
     def test_a_query_past_the_time_limit_leaves_the_section_out(self):
         # The maintainer's test: a limit too short for the table's queries.
-        with self.slowed(0.2):
-            with override_settings(ACTIVITY_REPORTS={'LAST_TABLE_SECONDS': 0.05}), \
+        with self.slowed(1):
+            with override_settings(ACTIVITY_REPORTS={'LAST_TABLE_SECONDS': 0.5}), \
                     self.assertLogs(LOGGER, 'ERROR') as logs:
                 self.assertLeftOut(self.page(), logs, 'canceling statement due to statement timeout')
-            # With the default, 5 seconds, the same wait shows the section.
+            # With the default, 5 seconds, the same query shows the section.
             self.assertShown(self.page())
-        short, default = self.limits
-        self.assertTrue(0 < short <= 0.05 and 4 < default <= 5, self.limits)
+        self.assertEqual(self.limits, [0.5, 5])
 
     @skipUnless(POSTGRES, "statement_timeout is Postgres's")
     def test_the_time_limit_is_for_the_table_s_queries_together(self):
         # Two queries, each within the limit, are past it together: the second has only what the first left.
-        with self.slowed(0.2, 0.2), override_settings(ACTIVITY_REPORTS={'LAST_TABLE_SECONDS': 0.3}), \
+        with self.slowed(1, 1), override_settings(ACTIVITY_REPORTS={'LAST_TABLE_SECONDS': 1.5}), \
                 self.assertLogs(LOGGER, 'ERROR') as logs:
             self.assertLeftOut(self.page(), logs, 'canceling statement due to statement timeout')
-        first, second = self.limits
-        self.assertTrue(0 < second <= 0.1 < first <= 0.3, self.limits)
+        self.assertEqual(self.limits, [1.5, 0.5])
         # Time between the queries counts: with none left, the next is not run.
-        with mock.patch('main.views.member_views.member_latest', lambda *args: time.sleep(0.1) or member_latest(*args)), \
-                override_settings(ACTIVITY_REPORTS={'LAST_TABLE_SECONDS': 0.05}), \
+        def a_second_later(*args):
+            self.clock.return_value += 1
+            return member_latest(*args)
+        with mock.patch('main.views.member_views.member_latest', a_second_later), \
+                override_settings(ACTIVITY_REPORTS={'LAST_TABLE_SECONDS': 0.5}), \
                 self.assertLogs(LOGGER, 'ERROR') as logs:
-            self.assertLeftOut(self.page(), logs, 'No time left of 0.05 seconds')
+            self.assertLeftOut(self.page(), logs, 'No time left of 0.5 seconds')
 
     @skipUnless(POSTGRES, "statement_timeout is Postgres's")
     def test_a_team_may_set_no_time_limit(self):
@@ -574,9 +584,9 @@ class LastTableGuard:
         # Whether the table's queries ran within the limit or one was cut off, the connection's own limit is back
         # after it, so that a slow statement after it runs to its end.
         own = self.limit()
-        with override_settings(ACTIVITY_REPORTS={'LAST_TABLE_SECONDS': 0.1}):
+        with override_settings(ACTIVITY_REPORTS={'LAST_TABLE_SECONDS': 0.5}):
             for slowed in (False, True):
-                with self.slowed(0.2) if slowed else nullcontext(), \
+                with self.slowed(1) if slowed else nullcontext(), \
                         self.assertLogs(LOGGER, 'ERROR') if slowed else self.assertNoLogs(LOGGER, 'ERROR'):
                     response = self.page()
                 self.assertEqual('<strong>Activity</strong>' in response.content.decode(), not slowed)
@@ -600,6 +610,5 @@ class MemberPageGuardTestCase(LastTableGuard, TestCase):
     pass
 
 
-class MemberPageGuardOwnTransactionTestCase(LastTableGuard, TransactionTestCase):
-    # The member statuses the migrations add, which a flush between tests would remove.
-    serialized_rollback = True
+class MemberPageGuardOwnTransactionTestCase(KeepsMigrationData, LastTableGuard, TransactionTestCase):
+    pass
