@@ -173,7 +173,16 @@ else:
             'USER': os.environ['DJANGO_DB_USER'],
             'PASSWORD': os.environ['DJANGO_DB_PASS'],
             'HOST': os.environ['DJANGO_DB_HOST'],
-            'OPTIONS': {'sslmode': os.environ.get('DJANGO_DB_SSLMODE', 'prefer')},
+            # The site gives up on a connection about 20 seconds after the database stops answering. Left to the
+            # operating system, a task worker waits minutes on a dead connection and sends no pages meanwhile.
+            'OPTIONS': {
+                'sslmode': os.environ.get('DJANGO_DB_SSLMODE', 'prefer'),
+                'keepalives': 1,
+                'keepalives_idle': 10,
+                'keepalives_interval': 5,
+                'keepalives_count': 2,
+                'tcp_user_timeout': 20000,  # milliseconds
+            },
             'CONN_MAX_AGE': 600,
         }
     }
