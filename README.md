@@ -8,6 +8,17 @@
 4. The browser tests (`main/tests/test_browser.py`) use Chrome if the machine has it, or the browser that
    `playwright install chromium` installs. Without a browser or the internet, the test run skips them.
 
+## Adding or changing a package
+
+1. Edit `requirements/prod.in` (what the site uses) or `requirements/test.in` (what only the tests use). List the
+   package by name, without a version.
+2. Run `pip install pip-tools==7.7.0`, then `scripts/compile_requirements.sh`, with Python 3.13. The script rewrites
+   `prod.txt` and `test.txt`, which pin every version. It leaves the existing pins alone.
+3. Commit the `.in` file and both `.txt` files. CI fails when they disagree.
+
+To move one package to a newer version, run `pip-compile --upgrade-package <name>` with the same options as the
+script, from the `requirements` folder.
+
 ## Another team's rules
 
 The activity reports' rules that differ from team to team, such as the hours that make a day attended or the

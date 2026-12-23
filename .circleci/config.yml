@@ -45,6 +45,19 @@ jobs:
             . venv/bin/activate
             pip install -r requirements/test.txt
 
+      # This step fails when requirements/prod.txt or test.txt differs from what their root files (prod.in, test.in)
+      # generate, which happens when someone edits one file of a pair and not the other.
+      - when:
+          condition: << parameters.coverage >>
+          steps:
+            - run:
+                name: check the generated requirements match their root files
+                command: |
+                  python -m venv /tmp/pip-tools
+                  /tmp/pip-tools/bin/pip install --quiet pip-tools==7.7.0
+                  PATH=/tmp/pip-tools/bin:$PATH scripts/compile_requirements.sh
+                  git diff --exit-code -- requirements/
+
       # The browser tests (main/tests/test_browser.py) drive this Chromium. The cache keeps the download; each run
       # installs the system packages Chromium needs.
       - run:
