@@ -349,10 +349,6 @@ Q_CLUSTER = {
     'orm': 'default', # Use Django database as a broker
     'poll': 2,  # 2 second poll time if blocking DB access not available
 }
-# A site that shares its database with another, as a staging slot does, names its own task queue.
-# Its worker then runs only what that site queued, so the pages it sends link back to it.
-if os.environ.get('Q_CLUSTER_NAME'):
-    Q_CLUSTER['cluster_name'] = os.environ['Q_CLUSTER_NAME']
 
 from django.utils.log import DEFAULT_LOGGING
 LOG_ROOT = os.environ['LOG_ROOT']

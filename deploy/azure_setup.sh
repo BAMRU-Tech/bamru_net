@@ -154,7 +154,6 @@ if $SETUP_CONFIG; then
 
   az webapp config appsettings set --resource-group $RESOURCEGROUP_NAME -n ${WEBAPP_NAME} --slot ${SLOT} --settings @processed-${SLOT}.json @azure_secrets.json
   az webapp config appsettings set --resource-group $RESOURCEGROUP_NAME -n ${WEBAPP_NAME} --settings @processed.json @azure_secrets.json
-  az webapp config appsettings set --resource-group $RESOURCEGROUP_NAME -n ${WEBAPP_NAME} --slot ${SLOT} --slot-settings Q_CLUSTER_NAME=${SLOT}
 
   # rm -f processed.json processed-${SLOT}.json
 fi
