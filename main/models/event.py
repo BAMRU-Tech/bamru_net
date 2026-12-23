@@ -155,7 +155,12 @@ class Event(BaseModel):
     created_by = models.ForeignKey(Member, null=True, on_delete=models.SET_NULL)
     published = models.BooleanField(
         default=False,
-        help_text='Published events are viewable on the public and private calendar.')
+        help_text=(
+            'Published events appear on the public website and the public calendar, '
+            'as well as the team calendar. '
+            'Only publish events the public should see.'
+        )
+    )
     gcal_id = models.CharField(max_length=255, blank=True, null=True)  # deprecated: we are switching to gcal event IDs derived from our own event IDs
     gcal_id_private = models.CharField(max_length=255, blank=True, null=True)  # deprecated: we are switching to gcal event IDs derived from our own event IDs
     history = HistoricalRecords(m2m_fields=[notifications_made])
