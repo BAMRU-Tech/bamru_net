@@ -134,25 +134,14 @@ def routes_and_methods():
             yield route, methods
 
 
-class BadInputTestCase(TestCase):
-    @classmethod
-    def setUpTestData(cls):
-        current = MemberStatusType.objects.get(short='TM')
-        # The member owns every record, and each record has the member's id, so a placeholder in any route finds
-        # its record. The id is far above those of the records that the requests add.
-        member = mommy.make(Member, id=800001, status=current)
-        officer = mommy.make(Member, status=current)
-        for role, _ in Role.TYPES:
-            mommy.make(Role, member=officer, role=role)
-        cls.officer_then_member = (officer, member)
+class BadInputSweep:
+    """The sweep itself, for a test case that gives it the users to send as (officer_then_member), the values that
+    fill a route's placeholders (values), and the rows that hold requests back (known_faults, never_answered)."""
+    known_faults = never_answered = ()
 
-        make_records_of(member)
-        # The values that fill a route's placeholders. A route with a placeholder missing from this table fails until
-        # someone adds it.
-        cls.values = {
-            'pk': member.id, 'id': member.id, 'member': member.id, 'cert': member.id, 'period': member.id,
-            'name': 'file.txt', 'format': 'original', 'roster_type': 'full.html', 'activity_type': 'summary',
-        }
+    def values_for(self, route):
+        """The values that fill the route's placeholders."""
+        return self.values
 
     def setUp(self):
         self.clients = []
@@ -168,10 +157,16 @@ class BadInputTestCase(TestCase):
         # back.
         self.kinds_sent, self.held_back = set(), set()
 
+    def check_nothing_went_out(self, route):
+        self.assertEqual(mail.outbox, [])
+        self.assertFalse(OrmQ.objects.exists())
+        self.push.assert_not_called()
+
     def send(self, route, method, bad_input, path, body=None):
         """Send the request as the officer and, if the site refuses the officer, as the member, and check that the
         answer is not a server error. Skip a request that NEVER_ANSWERED or KNOWN_FAULTS names."""
-        row = row_naming(NEVER_ANSWERED, route, method, bad_input) or row_naming(KNOWN_FAULTS, route, method, bad_input)
+        row = (row_naming(self.never_answered, route, method, bad_input)
+               or row_naming(self.known_faults, route, method, bad_input))
         if row:
             self.held_back.add((row[0], bad_input))
             return None
@@ -187,9 +182,7 @@ class BadInputTestCase(TestCase):
                             response = request(path)
                         else:
                             response = request(path, body, format='json' if route.startswith('api/') else 'multipart')
-                    self.assertEqual(mail.outbox, [])
-                    self.assertFalse(OrmQ.objects.exists())
-                    self.push.assert_not_called()
+                    self.check_nothing_went_out(route)
                     # Undo the request, so the next one starts from the same records.
                     transaction.set_rollback(True)
                 if response.status_code != 403:
@@ -198,10 +191,11 @@ class BadInputTestCase(TestCase):
                             'A server error. Fix it, or give it a row in KNOWN_FAULTS with the reason.')
         return response
 
-    def test_no_request_gets_a_server_error_whatever_it_sends(self):
-        for route, methods in routes_and_methods():
+    def sweep(self, routes):
+        """Send every kind of bad input to each route, once for each of its methods."""
+        for route, methods in routes:
             def path_with(**bad_ids):
-                return path_of(route, {**self.values, **bad_ids})
+                return path_of(route, {**self.values_for(route), **bad_ids})
 
             path = path_with()
             NamesRead.names.clear()
@@ -233,7 +227,7 @@ class BadInputTestCase(TestCase):
                 fields = {name for client in self.clients
                           for fields in client.options(path).json().get('actions', {}).values() for name in fields}
             else:
-                page = answers['GET'].content.decode() if answers['GET'] else ''
+                page = answers['GET'].content.decode() if answers.get('GET') else ''
                 fields = set(re.findall(r'<(?:input|select|textarea)[^>]* name="([^"]+)"', page))
                 fields.discard('csrfmiddlewaretoken')
             for method in methods_with_a_body:
@@ -252,5 +246,31 @@ class BadInputTestCase(TestCase):
                                            'every field wrong', 'one field wrong'})
         # A row that holds nothing back names a request the sweep does not make: someone mistyped it, or it is out of
         # date.
-        named = {(row[0], bad_input) for row in KNOWN_FAULTS + NEVER_ANSWERED for bad_input in row[2]}
+        named = {(row[0], bad_input) for row in self.known_faults + self.never_answered for bad_input in row[2]}
         self.assertEqual(named - self.held_back, set())
+
+
+class BadInputTestCase(BadInputSweep, TestCase):
+    known_faults, never_answered = KNOWN_FAULTS, NEVER_ANSWERED
+
+    @classmethod
+    def setUpTestData(cls):
+        current = MemberStatusType.objects.get(short='TM')
+        # The member owns every record, and each record has the member's id, so a placeholder in any route finds
+        # its record. The id is far above those of the records that the requests add.
+        member = mommy.make(Member, id=800001, status=current)
+        officer = mommy.make(Member, status=current)
+        for role, _ in Role.TYPES:
+            mommy.make(Role, member=officer, role=role)
+        cls.officer_then_member = (officer, member)
+
+        make_records_of(member)
+        # The values that fill a route's placeholders. A route with a placeholder missing from this table fails until
+        # someone adds it.
+        cls.values = {
+            'pk': member.id, 'id': member.id, 'member': member.id, 'cert': member.id, 'period': member.id,
+            'name': 'file.txt', 'format': 'original', 'roster_type': 'full.html', 'activity_type': 'summary',
+        }
+
+    def test_no_request_gets_a_server_error_whatever_it_sends(self):
+        self.sweep(routes_and_methods())

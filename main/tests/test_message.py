@@ -3,6 +3,7 @@ import os
 import re
 import subprocess
 import unittest
+from unittest import mock
 
 from django.conf import settings
 from django.core import mail
@@ -14,6 +15,8 @@ from django.urls import reverse
 
 from dynamic_preferences.registries import global_preferences_registry
 from model_mommy import mommy
+
+from bamru_net.test_runner import connections_allowed_to
 
 from main.models import *
 from main.tasks import *
@@ -268,20 +271,18 @@ class OutgoingSmsTwilioTestCase(TestCase):
         self.sms = self.distribution.outboundsms_set.first()
         self.assertEqual(self.sms.error_code, code)
 
-    @unittest.skipUnless(os.environ['TWILIO_TEST_AUTH_TOKEN'], 'missing config')
+    @unittest.skipUnless(os.environ.get('TWILIO_TEST_AUTH_TOKEN'), 'missing config')
     def test_send(self):
-        old_path = settings.SMS_FILE_PATH
-        settings.SMS_FILE_PATH = None
         # We need to override the client setting, but it is set up at
         # module load. Thus we need to overide the created
         # twilio_clent object.
         from django_twilio import client
         from twilio.rest import Client
-        client.twilio_client = Client(os.environ['TWILIO_TEST_ACCOUNT_SID'],
-                                      os.environ['TWILIO_TEST_AUTH_TOKEN'])
+        test_client = Client(os.environ['TWILIO_TEST_ACCOUNT_SID'], os.environ['TWILIO_TEST_AUTH_TOKEN'])
 
-        self.send_number_expect_code('+15005550001', 21211) # invalid #
-        self.send_number_expect_code('+15005550009', 21614) # incapable
-        self.send_number_expect_code('+14058675309', None)  # Success
-
-        settings.SMS_FILE_PATH = old_path
+        # Both changes end with the block, also when a send below fails.
+        with override_settings(SMS_FILE_PATH=None), mock.patch.object(client, 'twilio_client', test_client), \
+                connections_allowed_to('api.twilio.com'):
+            self.send_number_expect_code('+15005550001', 21211) # invalid #
+            self.send_number_expect_code('+15005550009', 21614) # incapable
+            self.send_number_expect_code('+14058675309', None)  # Success

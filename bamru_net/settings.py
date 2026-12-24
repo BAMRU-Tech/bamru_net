@@ -344,6 +344,9 @@ elif os.environ.get('SENDINBLUE_API_KEY'):
 else:
     SMS_FILE_PATH = None
 
+# Tests send nothing and connect to no other machine, whatever the settings above load.
+TEST_RUNNER = 'bamru_net.test_runner.SafeTestRunner'
+
 GOOGLE_MAPS_API_KEY = os.environ.get('GOOGLE_MAPS_API_KEY', '')
 
 # Used for tests
