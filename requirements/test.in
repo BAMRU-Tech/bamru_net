@@ -1,8 +1,0 @@
-# What the tests need on top of the site's packages. scripts/compile_requirements.sh generates test.txt from this file.
--r prod.txt
-coverage
-diff-cover
-model-mommy
-playwright
-# Lets tests run on several processes report a failure (manage.py test --parallel).
-tblib
