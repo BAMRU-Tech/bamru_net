@@ -1,0 +1,9 @@
+# What the tests need on top of the site's packages. scripts/compile_requirements.sh generates test-only.txt from this
+# file, and prod.txt constrains it, so a package both files list has one version. test.txt installs both files.
+-c prod.txt
+coverage
+diff-cover
+model-mommy
+playwright
+# Lets tests run on several processes report a failure (manage.py test --parallel).
+tblib

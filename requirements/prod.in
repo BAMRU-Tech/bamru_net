@@ -1,0 +1,44 @@
+# The packages the site uses directly. scripts/compile_requirements.sh generates prod.txt from this file, and
+# prod.txt pins every version, including the packages these ones need.
+# Keep exact versions out of this file: Dependabot bumps them in prod.txt.
+azure-storage-blob
+bcrypt
+blessed
+chardet
+django-anymail
+django-bootstrap4
+django-dynamic-preferences
+django-filter
+django-imagekit
+django-oidc-provider
+django-q2
+django-simple-history
+django-storages
+django-twilio
+Django>=5.2,<5.3
+djangorestframework
+djangorestframework-api-key
+drf-extensions
+fcm-django
+firebase-admin
+google-api-python-client
+google-auth
+grpcio-status
+httplib2
+Jinja2
+oauth2client
+phonenumbers
+phonenumberslite
+pillow
+psycopg2-binary
+python-dateutil
+python-dotenv
+requests
+rules
+sentry-sdk
+setuptools
+social-auth-app-django
+twilio
+tzdata
+vobject
+whitenoise
