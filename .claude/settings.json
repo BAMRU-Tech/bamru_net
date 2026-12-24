@@ -1,0 +1,50 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(python manage.py test:*)",
+      "Bash(python manage.py makemigrations --check --dry-run)",
+      "Bash(python scripts/check_test_changes.py:*)",
+      "Bash(coverage run manage.py test:*)",
+      "Bash(coverage report:*)",
+      "Bash(diff-cover:*)",
+      "Bash(.venv/bin/python manage.py test:*)",
+      "Bash(.venv/bin/python manage.py makemigrations --check --dry-run)",
+      "Bash(.venv/bin/python scripts/check_test_changes.py:*)",
+      "Bash(.venv/bin/coverage run manage.py test:*)",
+      "Bash(.venv/bin/coverage report:*)",
+      "Bash(.venv/bin/diff-cover:*)"
+    ],
+    "ask": [
+      "Edit(/main/models/message.py)",
+      "Edit(/main/views/message_views.py)",
+      "Edit(/main/views/desk_views.py)",
+      "Edit(/main/views/remote_views.py)",
+      "Edit(/main/views/do_views.py)",
+      "Edit(/main/signals.py)",
+      "Edit(/main/tasks.py)",
+      "Edit(/main/lib/push.py)",
+      "Edit(/main/lib/webhook.py)",
+      "Edit(/main/lib/groups.py)",
+      "Edit(/main/tests/test_message.py)",
+      "Edit(/main/tests/paging.py)",
+      "Edit(/main/tests/test_page_*.py)",
+      "Edit(/main/tests/test_paging_*.py)",
+      "Edit(/main/tests/test_callout_notices.py)",
+      "Edit(/main/tests/test_do_pages.py)"
+    ],
+    "deny": [
+      "Edit(/bamru_net/test_runner.py)",
+      "Edit(/main/tests/test_safety.py)",
+      "Edit(/scripts/check_test_changes.py)",
+      "Edit(/main/tests/gate_canary.py)",
+      "Edit(/.circleci/config.yml)",
+      "Edit(/.claude/settings.json)",
+      "Bash(az:*)",
+      "Bash(gh workflow run:*)",
+      "Bash(gh pr merge:*)",
+      "Bash(gh pr ready:*)",
+      "Read(./.env)",
+      "Bash(gh pr review:*)"
+    ]
+  }
+}
