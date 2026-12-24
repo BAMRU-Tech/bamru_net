@@ -64,6 +64,13 @@ class EsbSpreadsheetUrl(types.StringPreference):
     default = ''
 
 @global_preferences_registry.register
+class AhcDoDays(types.IntegerPreference):
+    section = general
+    name = 'ahc_do_days'
+    verbose_name = 'Days after an event ends that ticking someone AHC on it still makes them DO'
+    default = 90
+
+@global_preferences_registry.register
 class EventArea(types.StringPreference):
     section = general
     name = 'event_area'
