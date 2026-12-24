@@ -151,6 +151,32 @@ class GoogleProfileTestCase(GoogleTestCase):
         self.assertEqual(self.google.calls, [
             ('PUT', '/admin/directory/v1/users/a%40example.org', {'name': {'givenName': 'A'}})])
 
+    def test_the_sync_sends_each_current_member_with_a_google_account_and_their_status(self):
+        member = mommy.make(Member, first_name='Ann', last_name='Member', status=status('TM'),
+                            profile_email='ann@example.org')
+        member.phone_set.create(type='Mobile', number='+16505550121')
+        mommy.make(Member, status=status('TM'), profile_email='')  # No Google account.
+        mommy.make(Member, status=status('MA'), profile_email='alum@example.org')  # Not a current member.
+        tasks.member_update_all_google_profiles()
+        self.assertEqual(self.google.calls, [('PUT', '/admin/directory/v1/users/ann%40example.org', {
+            'name': {'givenName': 'Ann', 'familyName': 'Member'},
+            'organizations': [{'name': 'BAMRU', 'title': 'TM'}],
+            'phones': [{'type': 'mobile', 'value': '+16505550121'}],
+            'emails': [],
+            'addresses': [],
+        })])
+
+    def test_saving_a_members_edit_page_updates_their_google_profile(self):
+        member = mommy.make(Member, status=status('TM'), profile_email='ann@example.org')
+        self.client.force_login(member)
+        fields = {'member-status': member.status_id, 'member-ham': 'K6ABC', 'member-v9': '', 'member-dl': ''}
+        for formset in ('phones', 'emails', 'addresses', 'contacts'):
+            fields[formset + '-TOTAL_FORMS'] = fields[formset + '-INITIAL_FORMS'] = 0
+        response = self.client.post(reverse('member_edit', args=[member.id]), fields)
+        self.assertRedirects(response, reverse('member_detail', args=[member.id]), fetch_redirect_response=False)
+        self.assertEqual([address for _, address, _ in self.google.calls],
+                         ['/admin/directory/v1/users/ann%40example.org'])
+
 
 class EventDocumentTestCase(GoogleTestCase):
     def setUp(self):
