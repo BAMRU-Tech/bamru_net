@@ -49,8 +49,6 @@ KNOWN_FAULTS = (
      'the form does not refuse a phone number it cannot read'),
     ('availability/', 'GET', ('?year too large', '?month too large', '?day too large'),
      'the view does not refuse a year, month, and day that do not make a date'),
-    ('availability/', 'GET', ('?days junk',),
-     'the view does not refuse a number of days that is not a number'),
     ('member/<int:member>/certs/new/', 'GET POST PUT', (NOTHING, '<member> unknown', '<member> too large'),
      'without ?type= naming a cert type, the view does not catch CertType.DoesNotExist'),
     ('certs/new2/', 'GET POST PUT', (NOTHING,),
@@ -79,10 +77,7 @@ KNOWN_FAULTS = (
 )
 
 # Requests the sweep does not send, as the site would not answer them. The columns are those of KNOWN_FAULTS.
-NEVER_ANSWERED = (
-    ('availability/', 'GET', ('?days too large',),
-     'builds a list that many days long for each member'),
-)
+NEVER_ANSWERED = ()
 
 
 def row_naming(table, route, method, bad_input):

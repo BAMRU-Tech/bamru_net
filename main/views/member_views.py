@@ -11,6 +11,7 @@ from django.template.loader import render_to_string
 from django.urls import reverse, reverse_lazy
 from django.utils import timezone
 from django.views import generic
+from dynamic_preferences.registries import global_preferences_registry
 from rules.contrib.views import PermissionRequiredMixin
 
 from main.lib import report_cache
@@ -310,7 +311,11 @@ class AvailableListView(PermissionRequiredMixin, MemberStatusTypeMixin, generic.
         self.get_date_param('year')
         self.get_date_param('month')
         self.get_date_param('day')
-        self.days = int(self.request.GET.get('days', 5))
+        # The page shows the unit's own number of days, unless the address asks for another from 1 to 31.
+        days = self.request.GET.get('days', '')
+        if not (days.isdecimal() and 1 <= int(days) <= 31):
+            days = global_preferences_registry.manager()['general__availability_days']
+        self.days = min(max(int(days), 1), 31)
         self.date = datetime.date(self.year, self.month, self.day)
 
     def get_queryset(self):
@@ -352,6 +357,7 @@ class AvailableListView(PermissionRequiredMixin, MemberStatusTypeMixin, generic.
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
         context['days'] = self.days
+        context['first_day'] = self.date
         context['headers'] = [self.date + timedelta(days=d)
                               for d in range(self.days)]
         return context
