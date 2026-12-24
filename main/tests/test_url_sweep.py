@@ -29,6 +29,8 @@ LEFT_OUT = (
     '^accounts/logout/',
     # Asks Google for the DO group.
     'do_ahc_status/',
+    # Answers only a POST: the event form's reading of its Lat/Lon box.
+    'event/lat_lon/',
     # Redirects to a stored file, which the fixtures do not have.
     'photos/<int:id>/',
     'member/<int:member>/certs/<int:cert>/download/',

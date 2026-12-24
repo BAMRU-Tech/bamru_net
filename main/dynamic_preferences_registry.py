@@ -2,10 +2,13 @@
 
 from string import Formatter
 
+from django import forms
 from django.core.exceptions import ValidationError
 from dynamic_preferences import types
 from dynamic_preferences.preferences import Section
 from dynamic_preferences.registries import global_preferences_registry
+
+from main.lib.lat_lon import area_edges
 
 general = Section('general')
 template = Section('template')
@@ -66,6 +69,26 @@ class AhcDoDays(types.IntegerPreference):
     name = 'ahc_do_days'
     verbose_name = 'Days after an event ends that ticking someone AHC on it still makes them DO'
     default = 90
+
+@global_preferences_registry.register
+class EventArea(types.StringPreference):
+    section = general
+    name = 'event_area'
+    verbose_name = 'Event Lat/Lon area: south, north, west and east edges'
+    help_text = ('The box the team usually works in, as four numbers in decimal degrees, in this order: '
+                 'south edge, north edge, west edge, east edge. An event point inside the box saves with '
+                 'no warning. A point outside it gets a warning on the event form, asking the member to '
+                 'check it, and still saves. West and east are negative in the US. The default covers '
+                 'California, Nevada and Oregon.')
+    default = '32.4, 46.4, -124.8, -114.0'
+    required = True
+    widget = forms.TextInput(attrs={'size': 30})
+
+    def validate(self, value):
+        try:
+            area_edges(value)
+        except ValueError as problem:
+            raise ValidationError(str(problem))
 
 ###############################################################################
 # Template section

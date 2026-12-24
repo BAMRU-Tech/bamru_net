@@ -40,6 +40,8 @@ WHO_MAY_SAVE = (
     ('event/add/', 'POST PUT', MEMBERS | {DESK}),
     ('event/<int:pk>/edit/', 'POST PUT', MEMBERS | {DESK}),
     ('event/<int:pk>/period/add/', WRITE_METHODS, MEMBERS | {DESK}),
+    # Reads the event form's Lat/Lon box and saves nothing.
+    ('event/lat_lon/', 'POST', SIGNED_IN),
     ('member/<int:pk>/edit', 'POST', {MEMBER_OWN_RECORDS, SEC, OO, RO}),
     ('member/add/', 'POST PUT', {RO}),
     ('member/<int:member>/certs/new/', 'POST PUT', MEMBERS),
