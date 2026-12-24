@@ -21,7 +21,7 @@ try:
 except ImportError:
     BrowserError, sync_playwright = Exception, None
 
-from main.models import Event, Member, Participant
+from main.models import Event, Member, MemberStatusType, Participant, Unavailable
 from main.tests.migration_data import KeepsMigrationData
 from main.tests.test_url_sweep import make_records, path_of
 
@@ -186,4 +186,27 @@ class BrowserPagesTestCase(BrowserTestCase):
         saved = (timezone.localtime(self.event.start_at).date().isoformat(),
                  timezone.localtime(self.event.finish_at).date().isoformat())
         self.assertEqual(shown, saved)
+        self.assertEqual(self.faults, [])
+
+    def test_a_status_added_through_the_availability_filter_gets_a_cell_for_each_day(self):
+        tomorrow = timezone.localdate() + timedelta(days=1)
+        reserve = mommy.make(Member, first_name='Rae', last_name='Reserve',
+                             status=MemberStatusType.objects.get(short='R'))
+        mommy.make(Unavailable, member=reserve, start_on=tomorrow, end_on=tomorrow, comment='Trip')
+        warnings = []
+        # DataTables reports a row that does not fit its table in an alert.
+        self.page.on('dialog', lambda dialog: (warnings.append(dialog.message), dialog.dismiss()))
+        self.open('/availability/?days=3')
+        self.page.get_by_role('button', name='Filter').click()
+        # The widget lists the statuses the page hides under Hide. A click on one shows it.
+        self.page.locator('#show-filter .ms-selection li', has_text='Reserve').click()
+        row = self.page.locator('#dTbl tbody tr', has_text='Rae Reserve')
+        row.wait_for()
+        self.assertEqual(warnings, [])
+        # Name, Status, Roles, the three days, and Return: the two columns that hold sort orders are hidden.
+        cells = row.locator('td')
+        self.assertEqual(cells.count(), self.page.locator('#dTbl thead th').count())
+        self.assertEqual(cells.count(), 7)
+        self.assertEqual(cells.nth(4).inner_text().strip(), 'Trip')
+        self.assertIn('orange', cells.nth(4).get_attribute('style') or '')
         self.assertEqual(self.faults, [])
