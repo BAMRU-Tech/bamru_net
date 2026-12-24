@@ -170,6 +170,30 @@ class BrowserPagesTestCase(BrowserTestCase):
         self.assertIn('Bea Browser', self.page.locator('#dTbl1').inner_text())
         self.assertEqual(self.faults, [])
 
+    def test_a_long_location_wraps_and_hides_no_column_on_a_laptop_screen(self):
+        # In a year of the team's events, the longest location ran to 140 characters and the longest list of
+        # leaders to 68.
+        Event.objects.filter(pk=self.event.pk).update(
+            location='Trailhead parking by the ranger station, then the fire road to the saddle, the north ridge '
+                     'to the summit, and the east gully back down to the lake',
+            leaders='Bea Browser, Another Leader, A Third Leader, and A Fourth Leader too')
+        # The other events have made-up titles of 255 characters, which no real event has.
+        Event.objects.exclude(pk=self.event.pk).update(title='Another event')
+        self.page.set_viewport_size({'width': 1280, 'height': 800})
+        self.open('/event/')
+        self.page.locator('#All-hdr').click()
+        for table in ('#Upcoming', '#dTbl'):
+            with self.subTest(table=table):
+                shown = self.page.locator(table + ' thead th:visible').all_inner_texts()
+                self.assertEqual(shown, ['Title', 'Location', 'Leaders', 'Start', 'Type'])
+                cells = self.page.locator(table + ' tbody tr', has_text='Browser training').first.locator('td')
+                # The location takes as many lines as it needs, and the title stays on one.
+                wraps = [cells.nth(column).evaluate('cell => getComputedStyle(cell).whiteSpace') for column in (0, 1)]
+                self.assertEqual(wraps, ['nowrap', 'normal'])
+        # Neither table is wider than the screen.
+        self.assertLessEqual(self.page.evaluate('document.documentElement.scrollWidth'), 1280)
+        self.assertEqual(self.faults, [])
+
     def test_the_new_event_form_starts_today_and_cannot_finish_before_it_starts(self):
         self.open('/event/add/')
         start, finish = self.page.locator('#id_start_at_0'), self.page.locator('#id_finish_at_0')
