@@ -30,6 +30,7 @@ oauth2client
 phonenumbers
 phonenumberslite
 pillow
+pillow-heif
 psycopg2-binary
 python-dateutil
 python-dotenv

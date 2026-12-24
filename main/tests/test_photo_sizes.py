@@ -28,10 +28,31 @@ class PhotoSizesTestCase(APITestCase):
         picture = io.BytesIO()
         Image.new('RGB', (400, 300), 'navy').save(picture, image_format)
         picture.seek(0)
-        picture.name = 'portrait.' + image_format.lower()
+        picture.name = 'portrait.' + {'HEIF': 'heic'}.get(image_format, image_format.lower())
         response = self.client.post('/api/photos/', {'member': self.member.id, 'file': picture}, format='multipart')
         self.assertEqual(response.status_code, 201, response.content)
         return MemberPhoto.objects.get(id=response.json()['id'])
+
+    def test_an_iphone_photo_is_stored_as_a_jpeg_and_gets_its_page_sizes(self):
+        photo = self.upload('HEIF')
+        self.assertEqual((photo.name, photo.extension, photo.content_type),
+                         ('portrait.jpg', 'jpg', 'image/jpeg'))
+        with photo.file.storage.open(photo.file.name) as stored:
+            original = Image.open(stored)
+            self.assertEqual((original.format, original.size), ('JPEG', (400, 300)))
+        self.assertEqual(photo.size, photo.file.size)
+        for name in SIZES:
+            with self.subTest(size=name):
+                self.assertEqual(self.client.get('/photos/{}/{}/'.format(photo.id, name)).status_code, 302)
+                self.assertTrue(getattr(photo, name).storage.exists(getattr(photo, name).name))
+
+    def test_a_file_that_is_not_a_picture_is_refused_with_the_reason(self):
+        text = io.BytesIO(b'Not a picture.')
+        text.name = 'portrait.jpg'
+        response = self.client.post('/api/photos/', {'member': self.member.id, 'file': text}, format='multipart')
+        self.assertEqual(response.status_code, 400)
+        self.assertIn('Upload a valid image.', response.json()['file'][0])
+        self.assertFalse(MemberPhoto.objects.exists())
 
     def test_each_page_size_of_an_uploaded_photo_is_made_as_a_jpeg(self):
         for image_format in ('JPEG', 'PNG'):
