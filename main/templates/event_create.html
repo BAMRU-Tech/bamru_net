@@ -16,6 +16,7 @@
       {% csrf_token %}
       {% bootstrap_form form %}
       <input type="submit" value="Update" />
+      <span id="form-problems" class="text-danger ml-2"></span>
     </form>
   </div>
 </main>
@@ -63,34 +64,212 @@ $(document).ready(function() {
 
 });
 
-// Once a member pastes into the Lat/Lon box or leaves it, rewrite what they typed, in whatever
-// form, as decimal latitude and longitude, and say what it was read as or what looks wrong.
+// Next to Update, after a save fails, the fields the member still has to fix, each a link to its
+// field. A field counts while the browser refuses it, or while it shows the server's error and the
+// member hasn't edited it since.
+function ShowFormProblems() {
+    var note = document.getElementById('form-problems');
+    if (!note || !note.dataset.shown) return;
+    var labels = [], groups = [];       // each group: one fix, such as 'fill in', and the fields that need it
+    Array.prototype.forEach.call($(note).closest('form')[0].elements, function(field) {
+        var serverError = field.classList.contains('is-invalid') && !field.dataset.edited;
+        var label = $(field).closest('.form-group').find('label').first().text().replace('*', '').trim();
+        if (!field.willValidate || (field.validity.valid && !serverError) || !label || labels.indexOf(label) >= 0) return;
+        labels.push(label);
+        var verb = field.dataset.fix || (field.validity.valueMissing ? 'fill in' : field.required ? 'fix' : 'fix or remove');
+        var group = groups.find(function(group) { return group.verb === verb; });
+        if (!group) groups.push(group = {verb: verb, fields: []});
+        group.fields.push({field: field, label: label});
+    });
+    // Appends the items as "A", "A and B" or "A, B, and C", or with comma set, "A, and B".
+    function appendList(items, appendItem, comma) {
+        items.forEach(function(item, i) {
+            if (i) $(note).append(i < items.length - 1 ? ', ' : items.length > 2 || comma ? ', and ' : ' and ');
+            appendItem(item);
+        });
+    }
+    $(note).empty();
+    if (!groups.length) return;
+    $(note).append('Please ');
+    appendList(groups, function(group) {
+        $(note).append(group.verb + ' ');
+        appendList(group.fields, function(item) {
+            $('<a class="text-danger font-weight-bold">').attr('href', '#' + item.field.id).text(item.label)
+                .on('click', function(event) {
+                    event.preventDefault();
+                    item.field.scrollIntoView({block: 'center'});
+                    item.field.focus({preventScroll: true});
+                }).appendTo(note);
+        });
+    }, groups.some(function(group) { return group.fields.length > 1; }));
+    $(note).append('.');
+}
+
+$(document).ready(function() {
+    var note = document.getElementById('form-problems');
+    var form = $(note).closest('form')[0];
+    if (form.querySelector('.is-invalid')) note.dataset.shown = 'yes';      // the server refused the last save
+    form.addEventListener('invalid', function() {
+        note.dataset.shown = 'yes';
+        setTimeout(ShowFormProblems);
+    }, true);
+    ['input', 'change'].forEach(function(type) {
+        form.addEventListener(type, function(event) {
+            event.target.dataset.edited = 'yes';
+            setTimeout(ShowFormProblems);
+        });
+    });
+    ShowFormProblems();
+});
+
+// The Lat/Lon box. When a member pastes into it or leaves it, the server reads the text, and the box
+// keeps the text as typed. Decimal degrees inside the team's usual area save as they stand. Any other
+// form, or a point outside the area, gives the box a yellow border and shows what was entered beside
+// the same point in decimal degrees, and the event saves only after the member presses Use. Text that
+// can't be read gives the box a red border. Editing the box greys out Use until the new text is read,
+// on leaving the box or on Refresh.
 $(document).ready(function() {
     var box = document.getElementById('id_lat_lon');
-    var note = document.createElement('small');
-    box.insertAdjacentElement('afterend', note);
-    var shown = box.value.trim();
+    if (!box || box.disabled) return;
+    // What the box says about its text, which screen readers announce as it changes.
+    var below = document.createElement('div');
+    below.id = box.id + '_reading';
+    below.setAttribute('aria-live', 'polite');
+    box.setAttribute('aria-describedby', ((box.getAttribute('aria-describedby') || '') + ' ' + below.id).trim());
+    box.insertAdjacentElement('afterend', below);
+    // What saves as it stands: the text the server put in the box (the stored point, or none), a point
+    // read as fine, or one the member pressed Use on. A box the server refused starts with nothing accepted.
+    var accepted = box.classList.contains('is-invalid') ? null : box.defaultValue.trim();
+    var onShow = null;      // the text whose panel or error is on show, and why it can't save yet
+    var panel = null;       // the panel's Use and Refresh buttons and its hint
+    var pending = null;     // the read the server is answering: its text, and who waits for the answer
+    var saving = false;     // from the first Update until the page goes, so the event saves once
 
-    function say(text, isProblem) {
-        note.className = 'form-text ' + (isProblem ? 'text-danger' : 'text-muted');
-        note.textContent = text || '';
+    function say(note) {
+        onShow = panel = null;
+        $(box).siblings('.invalid-feedback').not(below).remove();      // the server's error, once read again
+        box.classList.remove('is-invalid', 'is-valid', 'border-warning');
+        box.setCustomValidity('');
+        delete box.dataset.fix;
+        below.className = 'form-text text-muted small';
+        below.textContent = note || '';
     }
 
-    function readLatLon() {
+    function refuse(text, answer) {
+        say();
+        // The browser's bubble at the box stands alone, so it points to the list instead of ending in a colon.
+        onShow = {text: text, problem: answer.forms ? 'Enter a point in one of the forms listed below.' : answer.error};
+        box.classList.add('is-invalid');
+        box.setCustomValidity(onShow.problem);
+        below.className = 'form-text small';
+        below.textContent = answer.error;
+        if (answer.forms) {
+            var list = $('<ul class="mb-0">').appendTo(below);
+            answer.forms.forEach(function(line) { $('<li>').text(line).appendTo(list); });
+        }
+    }
+
+    function offer(text, answer) {
+        say();
+        onShow = {text: text, problem: 'Press Use first.'};
+        box.classList.add('border-warning');
+        box.setCustomValidity(onShow.problem);
+        box.dataset.fix = 'press Use on';               // next to Update: "Please press Use on Lat/Lon."
+        below.className = 'mt-2';
+        var rows = $('<table class="table table-sm table-borderless w-auto mb-2">').appendTo(below);
+        $('<tr>').append($('<th scope="row" class="font-weight-normal pl-0">Entered</th>'),
+                         $('<td>').text(text)).appendTo(rows);
+        $('<tr>').append($('<th scope="row" class="font-weight-normal pl-0">Decimal degrees</th>'),
+                         $('<td class="font-weight-bold">').text(answer.value)).appendTo(rows);
+        if (answer.warning) $('<div class="alert alert-warning py-2 mb-2">').text(answer.warning).appendTo(below);
+        panel = {
+            use: $('<button type="button" class="btn btn-success btn-sm mr-1">Use</button>').appendTo(below)[0],
+            refresh: $('<button type="button" class="btn btn-outline-secondary btn-sm mr-2">Refresh</button>').appendTo(below)[0],
+            hint: $('<span class="text-muted">').appendTo(below)[0]
+        };
+        panel.use.addEventListener('click', function() {
+            box.value = accepted = answer.value;
+            say('Entered: ' + text);
+            ShowFormProblems();
+        });
+        panel.refresh.addEventListener('click', function() { read(); });
+        current(true);
+    }
+
+    // Whether the panel's reading is of the box's text as it stands.
+    function current(isCurrent) {
+        if (!panel) return;
+        panel.use.disabled = !isCurrent;
+        panel.refresh.disabled = isCurrent;
+        panel.hint.textContent = isCurrent ? 'Press Use before you save.' : 'Refresh to read your edit.';
+    }
+
+    // Reads the box, then calls each function waiting with true when the event can save as it stands.
+    // A read of the text the server is already reading waits for that answer.
+    function read(waiting) {
+        waiting = waiting || [];
         var text = box.value.trim();
-        if (text === shown) return;
-        say('');
-        $.post('{% url "event_lat_lon" %}', {text: text}, function(read) {
-            if (box.value.trim() !== text) return;
-            // After an error nothing is known to be read, so the next text is always read.
-            shown = read.value !== undefined ? read.value : null;
-            if (read.value !== undefined) box.value = read.value;
-            say(read.error || read.warning || read.note, read.error || read.warning);
-        }, 'json');
+        if (pending) {
+            if (pending.text === text) return Array.prototype.push.apply(pending.waiting, waiting);
+            waiting = pending.waiting.concat(waiting);  // the box has changed: they wait for its new text
+            pending = null;
+        }
+        if (text === accepted) {
+            if (onShow) say();
+            return settle(waiting, true);
+        }
+        if (onShow && text === onShow.text) {
+            box.setCustomValidity(onShow.problem);
+            current(true);
+            return settle(waiting, false);
+        }
+        var request = pending = {text: text, waiting: waiting};
+        $.post('{% url "event_lat_lon" %}', {text: text}, function(answer) {
+            if (pending !== request) return;            // a later read took over
+            pending = null;
+            if (box.value.trim() !== text || text === accepted) {
+                if (request.waiting.length) read(request.waiting);  // a save waits: read the box as it is now
+                return;
+            }
+            if (answer.error) refuse(text, answer);
+            else if (answer.confirm) offer(text, answer);
+            else { accepted = text; say(); }
+            settle(request.waiting, !answer.error && !answer.confirm);
+        }, 'json').fail(function() {
+            if (pending !== request) return;
+            pending = null;
+            settle(request.waiting, true);              // the server reads the box when it saves
+        });
     }
 
-    box.addEventListener('change', readLatLon);
-    box.addEventListener('paste', function() { setTimeout(readLatLon); });
+    function settle(waiting, canSave) {
+        ShowFormProblems();
+        waiting.forEach(function(done) { done(canSave); });
+    }
+
+    box.addEventListener('input', function() {
+        box.setCustomValidity('');                      // saving reads the new text first
+        current(false);
+    });
+    box.addEventListener('change', function() { read(); });
+    box.addEventListener('paste', function() { setTimeout(function() { read(); }); });
+    box.form.addEventListener('submit', function(event) {
+        if (saving) return event.preventDefault();
+        saving = true;
+        if (box.value.trim() === accepted) return;
+        event.preventDefault();
+        read([function(canSave) {
+            if (canSave) return box.form.submit();
+            saving = false;
+            box.reportValidity();
+        }]);
+    });
+    // Back on this page from the browser's history, or reloaded: Update saves again, and text the
+    // browser put back in the box is read like typed text.
+    window.addEventListener('pageshow', function() {
+        saving = false;
+        if (box.value !== box.defaultValue) read();
+    });
 });
 
 function ValidateDateRange () {

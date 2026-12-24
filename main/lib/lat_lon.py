@@ -25,6 +25,13 @@ class NotAPoint(ValueError):
     """Text that can't be read as a point; the message says why, for the member."""
 
 
+class Unreadable(NotAPoint):
+    """Text that isn't a point in any form the box reads; the member sees an example of each form."""
+
+    def __init__(self):
+        super().__init__(UNREADABLE)
+
+
 def degrees_text(degrees):
     """Degrees as stored and shown: up to six decimal places, about 10 cm."""
     return '{:.6f}'.format(degrees).rstrip('0').rstrip('.')
@@ -40,18 +47,13 @@ def read_point(text):
     if not text:
         return None
     if len(text) > LONGEST:
-        raise NotAPoint(UNREADABLE)
+        raise Unreadable()
     text = text.translate(TYPOGRAPHY).replace("''", '"').upper()
     for pattern, read in ((USNG, usng_point), (UTM, utm_point)):
         found = pattern.fullmatch(text)
         if found:
             return read(*found.groups())
     return degrees_point(text)
-
-
-def reading_note(point):
-    """What the box did to the member's text, for the note under it; empty when nothing changed."""
-    return '' if point.form == 'decimal degrees' else 'Converted from {}.'.format(point.form)
 
 
 # ---- UTM and USNG ------------------------------------------------------------------------------
@@ -124,10 +126,12 @@ TOKENS = re.compile(r'([NSEW])|([-+]?\d+(?:\.\d+)?)\s*([°\'"])?|([,;/])|(\S)')
 FORMS = ('decimal degrees', 'degrees and minutes', 'degrees, minutes and seconds')
 PLACES = {"'": 1, '"': 2}                       # minutes and seconds, by their marks
 ORDER = 'Write degrees, then minutes, then seconds, such as 37°44\'44.2"N.'
-# One point, Yosemite Valley, in each form the box reads, for when a member's text can't be read.
-EXAMPLES = ('37.7456, -119.5936', "N 37° 44.736' W 119° 35.616'", '37°44\'44.2"N 119°35\'37.0"W',
-            'UTM 11S 271485 4180757', 'USNG 11S KB 71484 80756')
-UNREADABLE = 'Enter a point in any of these forms: {}; {}; {}; {}; or {}.'.format(*EXAMPLES)
+# One point, Yosemite Valley, in each form the box reads, by the short names CalTopo uses. A member
+# whose text can't be read sees UNREADABLE, then a list of these.
+EXAMPLES = (('DD', '37.7456, -119.5936'), ('DDM', "N 37° 44.736' W 119° 35.616'"),
+            ('DMS', '37°44\'44.2"N 119°35\'37.0"W'), ('UTM', '11S 271485 4180757'), ('USNG', '11S KB 71484 80756'))
+EXAMPLE_LINES = ['{} ({})'.format(example, name) for name, example in EXAMPLES]
+UNREADABLE = 'Enter a point in any of these forms:'
 
 
 def degrees_point(text):
@@ -135,7 +139,7 @@ def degrees_point(text):
         raise NotAPoint('Latitude comes first.')
     parts = degree_parts(LABELS.sub(' ', text))
     if len(parts) != 2 or not all(numbers for numbers, _ in parts):
-        raise NotAPoint(UNREADABLE)
+        raise Unreadable()
     values, places = zip(*(part_value(numbers, letter) for numbers, letter in parts))
     values, letters = list(values), [letter for _, letter in parts]
     if letters[0] in ('E', 'W') or letters[1] in ('N', 'S'):
@@ -144,7 +148,7 @@ def degrees_point(text):
     if letters[0] in ('E', 'W') or letters[1] in ('N', 'S'):
         raise NotAPoint('Give one latitude (N or S) and one longitude (E or W).')
     if any(abs(value) > 180 for value in values):
-        raise NotAPoint(UNREADABLE)                 # not degrees, such as a UTM point without its zone
+        raise Unreadable()                          # not degrees, such as a UTM point without its zone
     return checked(values[0], values[1], FORMS[max(places)])
 
 
@@ -160,7 +164,7 @@ def degree_parts(text):
 
     for hemisphere, number, symbol, separator, other in TOKENS.findall(text):
         if other:
-            raise NotAPoint(UNREADABLE)
+            raise Unreadable()
         if separator:
             close()
         elif hemisphere:

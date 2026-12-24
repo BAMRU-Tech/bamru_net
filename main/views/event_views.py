@@ -1,7 +1,7 @@
 from django import forms
 from django.conf import settings
 from django.contrib import messages
-from django.contrib.auth.decorators import login_required, permission_required
+from django.contrib.auth.decorators import login_required
 from django.db.models import Prefetch
 from django.forms.models import ModelForm, modelformset_factory
 from django.http import HttpResponse, HttpResponseRedirect, HttpResponseBadRequest, JsonResponse
@@ -16,7 +16,8 @@ from rules.contrib.views import PermissionRequiredMixin
 from dynamic_preferences.registries import global_preferences_registry
 
 from main.lib.gcal import get_gcal_manager
-from main.lib.lat_lon import NotAPoint, area_warning, degrees_text, point_text, read_point, reading_note
+from main.lib.lat_lon import (EXAMPLE_LINES, UNREADABLE, NotAPoint, Unreadable, area_warning, degrees_text,
+                              point_text, read_point)
 from main.models import DoAvailable, Member, MemberStatusType, Event, Participant, Period
 from main.models.event import every_username, leader_parts
 from main.views.api_views import EventFilter
@@ -29,7 +30,7 @@ import datetime
 import logging
 logger = logging.getLogger(__name__)
 
-from django.utils.html import escape
+from django.utils.html import escape, format_html, format_html_join
 
 from django_q.tasks import async_task
 
@@ -155,7 +156,7 @@ class EventForm(ModelForm):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        if self.instance.lat and self.instance.lon and not self.instance.lat == self.instance.lon == Event.NO_POINT:
+        if self.instance.lat and self.instance.lon:
             self.initial['lat_lon'] = '{}, {}'.format(self.instance.lat, self.instance.lon)
         # An edit page opened before the box existed posts no box; it leaves the point as stored.
         if self.is_bound and 'lat_lon' not in self.data:
@@ -169,7 +170,10 @@ class EventForm(ModelForm):
         try:
             point = read_point(self.cleaned_data['lat_lon'])
         except NotAPoint as problem:
-            raise forms.ValidationError(str(problem))
+            # The box turns red, and the message under it stays in the page's text colour.
+            examples = format_html('<ul class="mb-0">{}</ul>', format_html_join(
+                '', '<li>{}</li>', ((line,) for line in EXAMPLE_LINES))) if isinstance(problem, Unreadable) else ''
+            raise forms.ValidationError(format_html('<div class="text-body">{}{}</div>', str(problem), examples))
         self.point_warning = point and area_warning(point.lat, point.lon)
         return point and (degrees_text(point.lat), degrees_text(point.lon))
 
@@ -189,19 +193,23 @@ class EventForm(ModelForm):
         return super().save(commit)
 
 
-@permission_required('main.change_event')
+@login_required
 @require_POST
 def event_lat_lon(request):
-    """The Lat/Lon box's text read as the event form reads it, so the form can show the point
-    converted in place, and warn of one outside the team's usual area, before the member saves."""
+    """The Lat/Lon box's text read as the event form reads it, before the member saves. Decimal
+    degrees inside the team's usual area save as they stand. Any other form, or a point outside the
+    area, needs the member to confirm the point in decimal degrees, which the form asks for with Use."""
     try:
         point = read_point(request.POST.get('text'))
+    except Unreadable:
+        return JsonResponse({'error': UNREADABLE, 'forms': EXAMPLE_LINES})
     except NotAPoint as problem:
         return JsonResponse({'error': str(problem)})
     if not point:
         return JsonResponse({'value': ''})
-    return JsonResponse({'value': point_text(point.lat, point.lon), 'note': reading_note(point),
-                         'warning': area_warning(point.lat, point.lon)})
+    warning = area_warning(point.lat, point.lon)
+    return JsonResponse({'value': point_text(point.lat, point.lon), 'warning': warning,
+                         'confirm': point.form != 'decimal degrees' or bool(warning)})
 
 
 class PointWarningMixin:

@@ -6,7 +6,7 @@ from django.utils import timezone
 from dynamic_preferences.registries import global_preferences_registry
 
 from main.dynamic_preferences_registry import EventArea
-from main.lib.lat_lon import EXAMPLES, UNREADABLE, NotAPoint, area_edges, area_warning, read_point
+from main.lib.lat_lon import EXAMPLE_LINES, EXAMPLES, UNREADABLE, NotAPoint, area_edges, area_warning, read_point
 from main.models import Event, Member, MemberStatusType
 from main.views.event_views import EventForm
 
@@ -105,10 +105,9 @@ class ReadPointTestCase(TestCase):
                 self.assertReads(line, lat, lon, form, delta=HALF_A_SECOND)
 
     def test_every_example_in_the_message_reads_as_the_same_point(self):
-        for example, form in zip(EXAMPLES, ('decimal degrees', 'degrees and minutes',
-                                             'degrees, minutes and seconds', 'UTM', 'USNG')):
+        for (_, example), form in zip(EXAMPLES, ('decimal degrees', 'degrees and minutes',
+                                                  'degrees, minutes and seconds', 'UTM', 'USNG')):
             self.assertReads(example, 37.7456, -119.5936, form)
-            self.assertIn(example, UNREADABLE)
 
     def test_runs_of_spaces_and_line_breaks_are_one_space(self):
         self.assertReads('10S' + ' ' * 5000 + '727330\n\n' + ' ' * 5000 + '4355390', 39.318069, -120.36303, 'UTM')
@@ -160,8 +159,7 @@ class EventPointTestCase(TestCase):
                                 ('90', '-180', (90.0, -180.0)),
                                 (None, None, None), ('39.3157', None, None), ('', '-120.3277', None),
                                 ('north', '-120.3277', None), ('nan', '-120.3277', None), ('39.3157', 'nan', None),
-                                ('inf', '0', None), ('-120.3277', '39.3157', None), ('39.3157', '200', None),
-                                ('1', '1', None), ('1', '-120.3277', (1.0, -120.3277))):
+                                ('inf', '0', None), ('-120.3277', '39.3157', None), ('39.3157', '200', None)):
             self.assertEqual(Event(lat=lat, lon=lon).point, point, (lat, lon))
 
 
@@ -245,11 +243,6 @@ class EventFormLatLonTestCase(TestCase):
         self.assertEqual(EventForm(instance=self.event).initial['lat_lon'], '39.3157, -120.3277')
         self.event.lon = None
         self.assertNotIn('lat_lon', EventForm(instance=self.event).initial)
-
-    def test_unreadable_text_is_an_error(self):
-        form = self.form('Donner Summit')
-        self.assertFalse(form.is_valid())
-        self.assertEqual(form.errors['lat_lon'], [UNREADABLE])
 
     def test_form_posted_without_the_box_keeps_the_point(self):
         # An edit page opened before the box existed posts hidden lat and lon fields instead.
@@ -342,13 +335,14 @@ class EventLatLonPageTestCase(TestCase):
         self.event.lat = self.event.lon = None
         self.event.location_address = '1 Main St, Truckee, CA'
         self.event.save()
-        self.assertEqual((self.event.lat, self.event.lon), ('1', '1'))
+        self.event.refresh_from_db()
+        self.assertEqual((self.event.lat, self.event.lon), (None, None))
         self.assertNotContains(self.client.get('/event/{}/'.format(self.event.id)), 'Lat/Lon:')
         edit = '/event/{}/edit/'.format(self.event.id)
         self.assertNotContains(self.client.get(edit), 'name="lat_lon" value')
         self.client.post(edit, event_data(self.event, '', 'Renamed'))
         self.event.refresh_from_db()
-        self.assertEqual((self.event.title, self.event.lat, self.event.lon), ('Renamed', '1', '1'))
+        self.assertEqual((self.event.title, self.event.lat, self.event.lon), ('Renamed', None, None))
 
     def test_saving_a_new_point_outside_the_area_warns_on_the_event_page(self):
         canyon, edit = '36.0544, -112.1401', '/event/{}/edit/'.format(self.event.id)
@@ -361,21 +355,33 @@ class EventLatLonPageTestCase(TestCase):
         for lat_lon in (canyon, '39.3157, -120.3277'):
             self.assertNotContains(self.client.post(edit, event_data(self.event, lat_lon), follow=True), OUTSIDE)
 
-    def test_reading_converts_a_utm_point(self):
-        self.assertEqual(self.reading('10S 727330 4355390'), {'value': '39.318069, -120.36303',
-                                                             'note': 'Converted from UTM.', 'warning': None})
+    def test_saving_text_that_is_not_a_point_lists_each_form(self):
+        response = self.client.post('/event/{}/edit/'.format(self.event.id), event_data(self.event, 'Donner Summit'))
+        self.assertContains(response, '<div class="text-body">' + UNREADABLE +
+                            '<ul class="mb-0"><li>37.7456, -119.5936 (DD)</li>')
+        self.assertContains(response, '<li>11S KB 71484 80756 (USNG)</li></ul></div>')
 
-    def test_reading_warns_of_a_point_outside_the_area(self):
-        self.assertEqual(self.reading('39.45817, -110.97440'), {'value': '39.45817, -110.9744', 'note': '',
-                                                               'warning': OUTSIDE})
+    def test_reading_decimal_degrees_inside_the_area_saves_as_they_stand(self):
+        self.assertEqual(self.reading('39.3157 -120.3277'), {'value': '39.3157, -120.3277', 'warning': None,
+                                                            'confirm': False})
+
+    def test_reading_a_utm_point_asks_to_confirm_it_in_decimal_degrees(self):
+        self.assertEqual(self.reading('10S 727330 4355390'), {'value': '39.318069, -120.36303', 'warning': None,
+                                                             'confirm': True})
+
+    def test_reading_warns_of_a_point_outside_the_area_and_asks_to_confirm_it(self):
+        self.assertEqual(self.reading('39.45817, -110.97440'), {'value': '39.45817, -110.9744', 'warning': OUTSIDE,
+                                                               'confirm': True})
 
     def test_reading_reports_what_cannot_be_read(self):
-        self.assertEqual(self.reading('Donner Summit'), {'error': UNREADABLE})
+        self.assertEqual(self.reading('Donner Summit'), {'error': UNREADABLE, 'forms': EXAMPLE_LINES})
+        self.assertEqual(self.reading('-119.5936, 37.7456'),
+                         {'error': 'Latitude comes first, and runs from -90 to 90.'})
 
     def test_reading_an_empty_box(self):
         self.assertEqual(self.reading(''), {'value': ''})
 
-    def test_reading_needs_a_current_member_and_a_post(self):
+    def test_reading_needs_a_sign_in_and_a_post(self):
         self.assertEqual(self.client.get('/event/lat_lon/').status_code, 405)
         csrf_checked = Client(enforce_csrf_checks=True)
         csrf_checked.force_login(self.member)
@@ -386,4 +392,4 @@ class EventLatLonPageTestCase(TestCase):
             username='gil poe', first_name='Gil', last_name='Poe',
             status=MemberStatusType.objects.get(short='G'))
         self.client.force_login(guest)
-        self.assertEqual(self.client.post('/event/lat_lon/', {'text': '39.3157, -120.3277'}).status_code, 302)
+        self.assertEqual(self.client.post('/event/lat_lon/', {'text': '39.3157, -120.3277'}).status_code, 200)
