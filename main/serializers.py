@@ -4,6 +4,7 @@ from .models import *
 from .tasks import message_send, set_do
 from django.core.exceptions import ObjectDoesNotExist
 from django.core.files.base import ContentFile
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db.models import Count
 from django.urls import reverse
 from django.utils import timezone
@@ -16,7 +17,10 @@ from django_q.tasks import async_task
 
 import collections
 import dataclasses
+import io
 import jinja2
+import os
+from PIL import Image
 
 import logging
 logger = logging.getLogger(__name__)
@@ -377,6 +381,17 @@ class MemberPhotoSerializer(BaseFileSerializer):
         fields = ('id', 'file', 'member', 'position', 'created_at', 'updated_at', 'name', 'extension', 'size', 'content_type', 'original_url', 'medium_url', 'thumbnail_url', 'gallery_thumb_url')
 
     file = serializers.ImageField(write_only=True)
+
+    def validate_file(self, upload):
+        """Store an HEIC photo as a JPEG, which every browser can show."""
+        upload.seek(0)
+        image = Image.open(upload)
+        if image.format != 'HEIF':
+            upload.seek(0)
+            return upload
+        jpeg = io.BytesIO()
+        image.convert('RGB').save(jpeg, 'JPEG', quality=90)
+        return SimpleUploadedFile(os.path.splitext(upload.name)[0] + '.jpg', jpeg.getvalue(), 'image/jpeg')
 
     original_url = serializers.SerializerMethodField()
     medium_url = serializers.SerializerMethodField()
