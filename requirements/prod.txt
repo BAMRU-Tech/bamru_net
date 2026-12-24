@@ -199,10 +199,12 @@ phonenumbers==8.12.50
     #   django-twilio
 phonenumberslite==8.9.7
     # via -r prod.in
-pilkit==2.0
+pilkit==3.0
     # via django-imagekit
 pillow==13.0.0
-    # via -r prod.in
+    # via
+    #   -r prod.in
+    #   pilkit
 propcache==0.4.1
     # via
     #   aiohttp
