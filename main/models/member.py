@@ -500,15 +500,13 @@ class DoAvailable(BaseModel):  # was AvailDos
 
     @classmethod
     def current_shift_dict(cls, date=None):
-        now = timezone.now() if date is None else date
-        if now.date() < DoAvailable.year_start(now.year):
-            year = now.year - 1
-        elif now.date() > DoAvailable.year_start(now.year + 1):
-            year = now.year + 1
-        else:
-            year = now.year
-        week1_start = cls.shift_start(year, 1, 1)
-        week1_delta = now - timezone.make_aware(week1_start)
+        # Shifts change at 08:00 on the site's clock, so the arithmetic uses that clock, without a time zone.
+        now = timezone.localtime(timezone.now() if date is None else date).replace(tzinfo=None)
+        # The DO year is the latest one whose first shift has started.
+        year = now.year + 1
+        while now < cls.shift_start(year, 1, 1):
+            year -= 1
+        week1_delta = now - cls.shift_start(year, 1, 1)
         year_week = int(math.floor(week1_delta.days / 7)) + 1 # 1 indexed
         quarter = int(math.floor((year_week - 1) / 13)) + 1  # quarter numbers start at 1
         if year_week > 39:

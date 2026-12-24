@@ -5,7 +5,7 @@ from model_mommy import mommy
 from main.models import DoAvailable, Member, MemberStatusType
 from main.tasks import set_do
 
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone as dt_timezone
 from unittest.mock import patch
 
 
@@ -35,6 +35,33 @@ class DoBasicTestCase(TestCase):
         self.assertDoYearStarts(2019, 12, 25)
         self.assertDoYearStarts(2020, 12, 31)
         self.assertDoYearStarts(2021, 12, 29)
+
+    def test_every_minute_of_a_shift_belongs_to_that_shift(self):
+        # The first and the last minute of every shift from 2020 to 2031, which takes in each change of DO year,
+        # each change of quarter, a year of 53 weeks (2024), and both changes of the clocks.
+        wrong = []
+        for year in range(2020, 2032):
+            for quarter in range(1, 5):
+                for week in DoAvailable.weeks(year, quarter):
+                    shift = {'year': year, 'quarter': quarter, 'week': week}
+                    for minute in (DoAvailable.shift_start(**shift), DoAvailable.shift_end(**shift)):
+                        # The site's clock gives the time in UTC, so the test does too.
+                        now = timezone.make_aware(minute).astimezone(dt_timezone.utc)
+                        found = DoAvailable.current_shift_dict(now)
+                        if found != shift:
+                            wrong.append((minute.isoformat(), shift, found))
+        self.assertEqual(wrong, [])
+
+    def test_the_first_morning_of_the_do_year_has_its_scheduled_do(self):
+        # 29 December 2026 at 10:00 Pacific: two hours into the first shift of the 2027 DO year.
+        now = timezone.make_aware(datetime(2026, 12, 29, 10, 0)).astimezone(dt_timezone.utc)
+        do = mommy.make(Member)
+        next_do = mommy.make(Member)
+        DoAvailable.objects.create(member=do, year=2027, quarter=1, week=1, available=True, assigned=True)
+        DoAvailable.objects.create(member=next_do, year=2027, quarter=1, week=2, available=True, assigned=True)
+        with patch('django.utils.timezone.now', return_value=now):
+            self.assertEqual(DoAvailable.current_scheduled_do(), do)
+            self.assertEqual(DoAvailable.next_scheduled_do(), next_do)
 
     def test_shifts(self):
         shifts = [(y, q, w)
