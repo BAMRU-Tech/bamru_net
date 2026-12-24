@@ -34,7 +34,7 @@ jobs:
       # Download and cache dependencies
       - restore_cache:
           keys:
-          - v3-dependencies-{{ checksum "requirements/prod.txt" }}-{{ checksum "requirements/test.txt" }}-{{ .Environment.CIRCLE_JOB }}
+          - v3-dependencies-{{ checksum "requirements/prod.txt" }}-{{ checksum "requirements/test-only.txt" }}-{{ .Environment.CIRCLE_JOB }}
           # fallback to using the latest cache if no exact match is found
           #- v1-dependencies-
 
@@ -44,6 +44,19 @@ jobs:
             python -m venv venv --copies
             . venv/bin/activate
             pip install -r requirements/test.txt
+
+      # This step fails when requirements/prod.txt or test-only.txt differs from what its root file (prod.in or
+      # test-only.in) generates, which happens when someone edits one file of a pair and not the other.
+      - when:
+          condition: << parameters.coverage >>
+          steps:
+            - run:
+                name: check the generated requirements match their root files
+                command: |
+                  python -m venv /tmp/pip-tools
+                  /tmp/pip-tools/bin/pip install --quiet pip-tools==7.7.0
+                  PATH=/tmp/pip-tools/bin:$PATH scripts/compile_requirements.sh
+                  git diff --exit-code -- requirements/
 
       # The browser tests (main/tests/test_browser.py) drive this Chromium. The cache keeps the download; each run
       # installs the system packages Chromium needs.
@@ -57,7 +70,7 @@ jobs:
           paths:
             - ./venv
             - ~/.cache/ms-playwright
-          key: v3-dependencies-{{ checksum "requirements/prod.txt" }}-{{ checksum "requirements/test.txt" }}-{{ .Environment.CIRCLE_JOB }}
+          key: v3-dependencies-{{ checksum "requirements/prod.txt" }}-{{ checksum "requirements/test-only.txt" }}-{{ .Environment.CIRCLE_JOB }}
 
       - run:
           name: wait for db
