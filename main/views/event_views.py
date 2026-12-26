@@ -152,7 +152,8 @@ class EventForm(ModelForm):
         cleaned_data = super().clean()
         start = cleaned_data.get('start_at')
         finish = cleaned_data.get('finish_at')
-        if finish and finish < start:
+        # An event saved with no Start starts now (Event.save).
+        if 'start_at' in cleaned_data and finish and finish < (start or timezone.now()):
             self.add_error('finish_at', 'Finish time must not be earlier than start time')
         return cleaned_data
 
