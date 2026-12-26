@@ -23,13 +23,13 @@ fcm-django
 firebase-admin
 google-api-python-client
 google-auth
-grpcio-status
 httplib2
 Jinja2
 oauth2client
 phonenumbers
 phonenumberslite
 pillow
+pillow-heif
 psycopg2-binary
 python-dateutil
 python-dotenv

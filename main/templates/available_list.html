@@ -70,8 +70,8 @@ order: [[ 1, 'asc' ], [0, 'asc']],
 
 columnDefs: [  // Uses columns defs because columns titles aren't fixed
     { responsivePriority: 1, targets: 0 },
-    { responsivePriority: 2, targets: [ 5, 6, 7, 8] },
-    { responsivePriority: 3, targets: 9 },
+    { responsivePriority: 2, targets: dayColumns.slice(0, 4) },
+    { responsivePriority: 3, targets: dayColumns.slice(4) },
     { responsivePriority: 10, targets: 1 },
     { responsivePriority: 11, targets: 3 },
     { width: '35px', targets: 1 },
@@ -85,7 +85,7 @@ columnDefs: [  // Uses columns defs because columns titles aren't fixed
             }
             return data;
         },
-        targets: [ 5, 6, 7, 8, 9, 10 ],
+        targets: dayColumns.concat(returnColumn),
 
     },
     {
@@ -150,7 +150,11 @@ function DateArray(start_date, days) {
     return result;
 }
 
-var numDays = 5;
+// The page's days: how many it shows, the first one, and where their columns and the Return column sit.
+const numDays = {{ days }};
+const firstDay = new Date({{ first_day.year }}, {{ first_day.month }} - 1, {{ first_day.day }});
+const dayColumns = Array.from({length: numDays}, function (_, i) { return 5 + i; });
+const returnColumn = 5 + numDays;
 
 function SetBusy(busy, start, end, comment) {
     //FX: make 'comment' a modal popup for mobile
@@ -168,10 +172,9 @@ function AddAvailRows(table, values) {
     //
     var url = apiUrlMemberAvail + values[0];
 
-    var dd = DateArray(new Date, 5);
-    url += '&date_range_start='+dd[0]+'&date_range_end='+dd[4];
+    var dd = DateArray(firstDay, numDays);
+    url += '&date_range_start='+dd[0]+'&date_range_end='+dd[numDays - 1];
     getAllResults(url).then(function(results) {
-        var dd = DateArray(new Date, 5);
         
         // Foreach member mark busy period within date range
         for (var m = 0; m < results.length; m++)

@@ -118,7 +118,10 @@ $(document).on('click', '#submit-photo', function(e) {
         method: 'POST',
     }).done(function(){
         location.reload();
-    }).fail(function(){
+    }).fail(function(xhr){
+        // The site's reason for refusing the file, when it gives one.
+        var reasons = xhr.responseJSON && xhr.responseJSON.file;
+        if (reasons) $("#error-modal .modal-body").text(reasons[0]);
         $("#loading-modal").modal('hide');
         $("#error-modal").modal('show');
     });
