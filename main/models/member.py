@@ -288,7 +288,7 @@ class Member(AbstractBaseUser, PermissionsMixin, BaseModel):
     def _google_profile_info(self):
         data = {
             'name': {'givenName': self.first_name, 'familyName': self.last_name},
-            'organizations': [ {'name': 'BAMRU', 'title': self.status}, ],
+            'organizations': [ {'name': 'BAMRU', 'title': self.status.short if self.status else ''}, ],
         }
         data['phones'] = [
             {'type': x.type.lower(), 'value': x.number}
