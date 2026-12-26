@@ -87,9 +87,9 @@ To add or change a package, edit `requirements/prod.in` or `requirements/test-on
 `scripts/compile_requirements.sh`, as the README describes. Don't edit the generated `.txt` files by hand. A bump to
 Twilio, Anymail, or anything they need is on the paging path.
 
-## Three teams run this code
+## Multiple teams run this code
 
-BAMRU, Malibu, and Santa Clarita each run it with their own settings. A change must work for all three:
+BAMRU, Malibu, and other teams each run it with their own settings. A change must work for all of them:
 
 - A team's own choice is a setting or a site preference, and its default changes nothing for the other teams.
 - A new environment name is optional.
