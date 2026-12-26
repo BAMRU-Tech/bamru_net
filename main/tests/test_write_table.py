@@ -119,6 +119,7 @@ KNOWN_FAULTS = (
 # these too, which is the safe side for the paging path. The tests look a route up in WHO_MAY_SAVE first.
 LEFT_OUT = (
     # The paging path: pages and the replies to them, callouts and the desk, the DO schedule, the phones to push to.
+    # These have a table of their own (test_paging_access), whose tests also check that no request pages anyone.
     'message/',
     'event/<int:event_id>/messages/',
     'action/',
@@ -212,31 +213,35 @@ def outcome_of(response):
     return ALLOWED
 
 
+def make_users():
+    """Each kind of user, as {kind: (who they are, whose records they ask for)}, and the two owners of records: a
+    member and a former member. The owners' ids are far above those of the records that the requests add."""
+    def member(status, **fields):
+        return mommy.make(Member, status=MemberStatusType.objects.get(short=status), **fields)
+
+    owning_member, owning_alum = member('TM', id=800001), member('MA', id=800002)
+    desk = mommy.make(Member, status=mommy.make(MemberStatusType, short='DESK', is_current=False,
+                                                is_available=False))
+    users = {
+        VISITOR: (None, owning_member),
+        ALUM: (member('MA'), owning_member),
+        ALUM_OWN_RECORDS: (owning_alum, owning_alum),
+        DESK: (desk, owning_member),
+        MEMBER: (member('TM'), owning_member),
+        MEMBER_OWN_RECORDS: (owning_member, owning_member),
+    }
+    for role in OFFICERS:
+        officer = member('TM')
+        mommy.make(Role, member=officer, role=role)
+        users[role] = (officer, owning_member)
+    return users, owning_member, owning_alum
+
+
 class WriteTableTestCase(TestCase):
     @classmethod
     def setUpTestData(cls):
-        def member(status, **fields):
-            return mommy.make(Member, status=MemberStatusType.objects.get(short=status), **fields)
-
-        # The owner of each set of records. Every record has its owner's id, so <pk> in any route finds its record,
-        # and the ids are far above those of the records that the requests add.
-        owning_member, owning_alum = member('TM', id=800001), member('MA', id=800002)
-        desk = mommy.make(Member, status=mommy.make(MemberStatusType, short='DESK', is_current=False,
-                                                    is_available=False))
-        # Each kind of user: who they are, and whose records they ask for.
-        cls.users = {
-            VISITOR: (None, owning_member),
-            ALUM: (member('MA'), owning_member),
-            ALUM_OWN_RECORDS: (owning_alum, owning_alum),
-            DESK: (desk, owning_member),
-            MEMBER: (member('TM'), owning_member),
-            MEMBER_OWN_RECORDS: (owning_member, owning_member),
-        }
-        for role in OFFICERS:
-            officer = member('TM')
-            mommy.make(Role, member=officer, role=role)
-            cls.users[role] = (officer, owning_member)
-
+        cls.users, owning_member, owning_alum = make_users()
+        # Every record has its owner's id, so <pk> in any route finds its record.
         for owner in (owning_member, owning_alum):
             make_records_of(owner)
 
