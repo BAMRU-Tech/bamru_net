@@ -205,6 +205,9 @@ pillow==13.0.0
     # via
     #   -r prod.in
     #   pilkit
+    #   pillow-heif
+pillow-heif==1.9.0
+    # via -r prod.in
 propcache==0.4.1
     # via
     #   aiohttp
