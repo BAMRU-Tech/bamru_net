@@ -230,6 +230,19 @@ class BrowserPagesTestCase(BrowserTestCase):
         self.assertEqual(shown, saved)
         self.assertEqual(self.faults, [])
 
+    def test_a_status_shown_again_on_the_participant_add_page_leaves_out_members_on_the_period(self):
+        Member.objects.filter(pk=self.officer.pk).update(first_name='Olly', last_name='Officer')
+        period = self.event.period_set.get()
+        mommy.make(Participant, member=self.member, period=period)
+        self.open('/event/participant/add/{}/'.format(period.id))
+        self.page.get_by_role('button', name='Filter').click()
+        # A click on a status under Show moves it to Hide, and a click there moves it back.
+        self.page.locator('.ms-selectable li:visible', has_text='Technical Member').click()
+        self.page.locator('#dTbl').get_by_text('No participants selected').wait_for(timeout=5000)
+        self.page.locator('.ms-selection li:visible', has_text='Technical Member').click()
+        self.page.locator('#dTbl').get_by_text('Olly Officer').wait_for(timeout=5000)
+        self.assertNotIn('Bea Browser', self.page.locator('#dTbl').inner_text())
+
     def test_a_status_added_through_the_availability_filter_gets_a_cell_for_each_day(self):
         tomorrow = timezone.localdate() + timedelta(days=1)
         reserve = mommy.make(Member, first_name='Rae', last_name='Reserve',

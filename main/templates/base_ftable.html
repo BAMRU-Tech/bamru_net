@@ -179,6 +179,7 @@ function AddRows(table, values) {
         for (var i=0; i<results.length; i++)
         {
             var data = results[i];
+            {% block added_row_left_out %}{% endblock %}
             data.mark = '';
             table.row.add(data);
         }

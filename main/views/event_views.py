@@ -256,6 +256,7 @@ class PeriodParticipantCreateView(PermissionRequiredMixin, MemberStatusTypeMixin
         period = Period.objects.filter(id=pid)[0]
         context['title'] = str(period)
         context['period_id'] = pid
+        context['members_on_period'] = list(period.participant_set.values_list('member_id', flat=True))
         context['period_position'] = period.position
         context['event_id'] = period.event.id
         return context
