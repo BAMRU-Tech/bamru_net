@@ -159,6 +159,24 @@ class BrowserPagesTestCase(BrowserTestCase):
         self.assertIn('Browser training', self.page.locator('#Upcoming').inner_text())
         self.assertEqual(self.faults, [])
 
+    def test_the_filter_hides_a_type_of_event_from_more_events_only(self):
+        tomorrow = timezone.now() + timedelta(days=1)
+        # make_records gives its events ids of its own choosing, so this one takes the next id itself.
+        mommy.make(Event, id=Event.objects.order_by('-id').first().id + 1, type='operation', title='Browser search',
+                   location='Trailhead', start_at=tomorrow, finish_at=tomorrow + timedelta(hours=2))
+        self.open('/event/')
+        more_events = self.page.locator('#dTbl')
+        self.page.locator('#All-hdr').click()
+        self.assertIn('Browser search', more_events.inner_text())
+        self.page.get_by_role('button', name='Filter').click()
+        # The widget lists each type under Show. A click on one moves it to Hide.
+        self.page.locator('#show-filter .ms-selectable li', has_text='Operation').click()
+        self.assertNotIn('Browser search', more_events.inner_text())
+        self.assertIn('Browser training', more_events.inner_text())
+        # Current events still lists the operation.
+        self.assertIn('Browser search', self.page.locator('#Upcoming').inner_text())
+        self.assertEqual(self.faults, [])
+
     def test_the_member_list_shows_a_member(self):
         self.open('/member/')
         self.assertIn('Bea Browser', self.page.locator('table').first.inner_text())
@@ -168,6 +186,30 @@ class BrowserPagesTestCase(BrowserTestCase):
         mommy.make(Participant, member=self.member, period=self.event.period_set.get())
         self.open('/event/{}/'.format(self.event.id))
         self.assertIn('Bea Browser', self.page.locator('#dTbl1').inner_text())
+        self.assertEqual(self.faults, [])
+
+    def test_a_long_location_wraps_and_hides_no_column_on_a_laptop_screen(self):
+        # In a year of the team's events, the longest location ran to 140 characters and the longest list of
+        # leaders to 68.
+        Event.objects.filter(pk=self.event.pk).update(
+            location='Trailhead parking by the ranger station, then the fire road to the saddle, the north ridge '
+                     'to the summit, and the east gully back down to the lake',
+            leaders='Bea Browser, Another Leader, A Third Leader, and A Fourth Leader too')
+        # The other events have made-up titles of 255 characters, which no real event has.
+        Event.objects.exclude(pk=self.event.pk).update(title='Another event')
+        self.page.set_viewport_size({'width': 1280, 'height': 800})
+        self.open('/event/')
+        self.page.locator('#All-hdr').click()
+        for table in ('#Upcoming', '#dTbl'):
+            with self.subTest(table=table):
+                shown = self.page.locator(table + ' thead th:visible').all_inner_texts()
+                self.assertEqual(shown, ['Title', 'Location', 'Leaders', 'Start', 'Type'])
+                cells = self.page.locator(table + ' tbody tr', has_text='Browser training').first.locator('td')
+                # The location takes as many lines as it needs, and the title stays on one.
+                wraps = [cells.nth(column).evaluate('cell => getComputedStyle(cell).whiteSpace') for column in (0, 1)]
+                self.assertEqual(wraps, ['nowrap', 'normal'])
+        # Neither table is wider than the screen.
+        self.assertLessEqual(self.page.evaluate('document.documentElement.scrollWidth'), 1280)
         self.assertEqual(self.faults, [])
 
     def test_the_new_event_form_starts_today_and_cannot_finish_before_it_starts(self):
