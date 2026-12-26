@@ -4,6 +4,14 @@
 
 {% block title %}Events{% endblock title %}
 
+{% block css %}
+{{ block.super }}
+<style>
+  /* A long location or list of leaders takes more lines, so that it does not push other columns off the screen. */
+  table.dataTable.nowrap td.wrap { white-space: normal; }
+</style>
+{% endblock css %}
+
 {% block subheader %}
 <strong>Events</strong>
 <a id="New-event" class="ml-auto" href="#">
@@ -225,6 +233,20 @@ $(document).ready(function() {
         e.stopPropagation();
     });
 
+    // The Filter widget replaces the list of types, so the page builds it once that list exists.
+    $('#filter-type').multiSelect({
+        selectableHeader: '<div class="custom-header">Show</div>',
+        selectionHeader: '<div class="custom-header">Hide</div>',
+        afterSelect: function(values){
+            UpdateSubheaderBasedOnSettings(table);
+            table.draw().columns.adjust().responsive.recalc();//FX
+        },
+        afterDeselect: function(values){
+            UpdateSubheaderBasedOnSettings(table);
+            table.draw().columns.adjust().responsive.recalc();//FX
+        }
+    });
+
     // Set All Events range
     SetEventDates();
 
@@ -278,12 +300,12 @@ const colDefs = [
     { data: 'description', title: 'Description', visible: false,
       responsivePriority: 99, className: 'noVis', },
     { data: 'location', title: 'Location', responsivePriority: 3,
-      className: 'primary', },
+      className: 'primary wrap', },
     { data: 'lat', title: 'Lat', visible: false,
       responsivePriority: 99, className: 'noVis', },
     { data: 'lon', title: 'Lon', visible: false,
       responsivePriority: 99, className: 'noVis', },
-    { data: 'leaders', title: 'Leaders', width: '17%', responsivePriority: 4, },
+    { data: 'leaders', title: 'Leaders', width: '17%', responsivePriority: 4, className: 'wrap', },
     { data: 'start_at', title: 'Start', width: '20%', responsivePriority: 2,
       type: 'date', render: rDate, },
     { data: 'type', title: 'Type', width: '40px', responsivePriority: 5,
@@ -328,31 +350,18 @@ function SetEventDates () {
     AddRowsByDate(table, startAfter, startBefore);
 }
 
-// Enable custom filtering function
+// Hide the event types that the Filter widget lists under Hide. DataTables asks this of every table on the page,
+// so it answers for More events only.
 $.fn.dataTable.ext.search.push(
     // Custom filter data is an array not an object, change this if cols reordered
     function( settings, data, dataIndex ) {
-        //FX DB data bug allows event type to be Capitalized (remove when?)
-        if ( filterTypes.includes(data[7]) || filterTypesCap.includes(data[5]) ) {
+        if (settings.nTable.id !== 'dTbl') {
             return true;
         }
-        return false;
+        //FX DB data bug allows event type to be Capitalized (remove when?)
+        return filterTypes.includes(data[7]) || filterTypesCap.includes(data[7]);
     }
 );
-
-// Initialize selection filter
-$('#filter-type').multiSelect({
-    selectableHeader: '<div class="custom-header">Show</div>',
-    selectionHeader: '<div class="custom-header">Hide</div>',
-    afterSelect: function(values){
-        UpdateSubheaderBasedOnSettings(table);
-        table.draw().columns.adjust().responsive.recalc();//FX
-    },
-    afterDeselect: function(values){
-        UpdateSubheaderBasedOnSettings(table);
-        table.draw().columns.adjust().responsive.recalc();//FX
-    }
-});
 
 function AddRowsByDate (table, start, end) {
     //
