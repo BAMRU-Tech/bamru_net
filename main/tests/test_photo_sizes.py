@@ -54,6 +54,13 @@ class PhotoSizesTestCase(APITestCase):
         self.assertIn('Upload a valid image.', response.json()['file'][0])
         self.assertFalse(MemberPhoto.objects.exists())
 
+    def test_a_photo_whose_file_is_gone_from_storage_is_not_found(self):
+        photo = self.upload('JPEG')
+        photo.file.storage.delete(photo.file.name)
+        for name in SIZES:
+            with self.subTest(size=name):
+                self.assertEqual(self.client.get('/photos/{}/{}/'.format(photo.id, name)).status_code, 404)
+
     def test_each_page_size_of_an_uploaded_photo_is_made_as_a_jpeg(self):
         for image_format in ('JPEG', 'PNG'):
             photo = self.upload(image_format)
