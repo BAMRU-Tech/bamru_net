@@ -23,7 +23,6 @@ fcm-django
 firebase-admin
 google-api-python-client
 google-auth
-grpcio-status
 httplib2
 Jinja2
 oauth2client
