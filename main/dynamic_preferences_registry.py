@@ -67,6 +67,14 @@ class AhcDoDays(types.IntegerPreference):
     verbose_name = 'Days after an event ends that ticking someone AHC on it still makes them DO'
     default = 90
 
+@global_preferences_registry.register
+class AvailabilityDays(types.IntegerPreference):
+    section = general
+    name = 'availability_days'
+    verbose_name = 'Days the Team Availability page shows'
+    help_text = 'From 1 to 31. A DO shift is 7 days.'
+    default = 7
+
 ###############################################################################
 # Template section
 
