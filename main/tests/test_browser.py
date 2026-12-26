@@ -159,6 +159,24 @@ class BrowserPagesTestCase(BrowserTestCase):
         self.assertIn('Browser training', self.page.locator('#Upcoming').inner_text())
         self.assertEqual(self.faults, [])
 
+    def test_the_filter_hides_a_type_of_event_from_more_events_only(self):
+        tomorrow = timezone.now() + timedelta(days=1)
+        # make_records gives its events ids of its own choosing, so this one takes the next id itself.
+        mommy.make(Event, id=Event.objects.order_by('-id').first().id + 1, type='operation', title='Browser search',
+                   location='Trailhead', start_at=tomorrow, finish_at=tomorrow + timedelta(hours=2))
+        self.open('/event/')
+        more_events = self.page.locator('#dTbl')
+        self.page.locator('#All-hdr').click()
+        self.assertIn('Browser search', more_events.inner_text())
+        self.page.get_by_role('button', name='Filter').click()
+        # The widget lists each type under Show. A click on one moves it to Hide.
+        self.page.locator('#show-filter .ms-selectable li', has_text='Operation').click()
+        self.assertNotIn('Browser search', more_events.inner_text())
+        self.assertIn('Browser training', more_events.inner_text())
+        # Current events still lists the operation.
+        self.assertIn('Browser search', self.page.locator('#Upcoming').inner_text())
+        self.assertEqual(self.faults, [])
+
     def test_the_member_list_shows_a_member(self):
         self.open('/member/')
         self.assertIn('Bea Browser', self.page.locator('table').first.inner_text())

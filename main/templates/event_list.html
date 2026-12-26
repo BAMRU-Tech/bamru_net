@@ -225,6 +225,20 @@ $(document).ready(function() {
         e.stopPropagation();
     });
 
+    // The Filter widget replaces the list of types, so the page builds it once that list exists.
+    $('#filter-type').multiSelect({
+        selectableHeader: '<div class="custom-header">Show</div>',
+        selectionHeader: '<div class="custom-header">Hide</div>',
+        afterSelect: function(values){
+            UpdateSubheaderBasedOnSettings(table);
+            table.draw().columns.adjust().responsive.recalc();//FX
+        },
+        afterDeselect: function(values){
+            UpdateSubheaderBasedOnSettings(table);
+            table.draw().columns.adjust().responsive.recalc();//FX
+        }
+    });
+
     // Set All Events range
     SetEventDates();
 
@@ -328,31 +342,18 @@ function SetEventDates () {
     AddRowsByDate(table, startAfter, startBefore);
 }
 
-// Enable custom filtering function
+// Hide the event types that the Filter widget lists under Hide. DataTables asks this of every table on the page,
+// so it answers for More events only.
 $.fn.dataTable.ext.search.push(
     // Custom filter data is an array not an object, change this if cols reordered
     function( settings, data, dataIndex ) {
-        //FX DB data bug allows event type to be Capitalized (remove when?)
-        if ( filterTypes.includes(data[7]) || filterTypesCap.includes(data[5]) ) {
+        if (settings.nTable.id !== 'dTbl') {
             return true;
         }
-        return false;
+        //FX DB data bug allows event type to be Capitalized (remove when?)
+        return filterTypes.includes(data[7]) || filterTypesCap.includes(data[7]);
     }
 );
-
-// Initialize selection filter
-$('#filter-type').multiSelect({
-    selectableHeader: '<div class="custom-header">Show</div>',
-    selectionHeader: '<div class="custom-header">Hide</div>',
-    afterSelect: function(values){
-        UpdateSubheaderBasedOnSettings(table);
-        table.draw().columns.adjust().responsive.recalc();//FX
-    },
-    afterDeselect: function(values){
-        UpdateSubheaderBasedOnSettings(table);
-        table.draw().columns.adjust().responsive.recalc();//FX
-    }
-});
 
 function AddRowsByDate (table, start, end) {
     //
