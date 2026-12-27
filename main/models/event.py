@@ -38,7 +38,7 @@ class OperationTypesAvailable(BasePositionModel):
     def __str__(self):
         return self.name
 
-class EventTag(BasePositionModel):
+class EventTagsAvailable(BasePositionModel):
     """A tag an admin offers for events, such as a kind of training."""
     name = models.CharField(max_length=255, unique=True)
     note = models.CharField(max_length=255, blank=True, help_text='What the tag means. Shown beside the tag.')
@@ -158,7 +158,7 @@ class Event(BaseModel):
     additional_radio_channels = models.ManyToManyField(RadioChannelsAvailable, blank=True)
     handling_unit = models.CharField(max_length=255, blank=True, null=True)
     notifications_made = models.ManyToManyField(EventNotificationsAvailable, blank=True)
-    tags = models.ManyToManyField(EventTag, blank=True, through='EventTagging')
+    tags = models.ManyToManyField(EventTagsAvailable, blank=True, through='EventTag')
     status = models.CharField(
         choices=STATUS_TYPES, max_length=255,
         blank=True, null=True)
@@ -242,22 +242,22 @@ class Event(BaseModel):
         return self.logistics_spreadsheet
 
 
-class PeriodManager(models.Manager):
-    def get_queryset(self):
-        return super().get_queryset().select_related('event')
-
-class EventTagging(models.Model):
+class EventTag(models.Model):
     """One tag on one event. A tag that any event carries cannot be deleted."""
     event = models.ForeignKey(Event, on_delete=models.CASCADE)
-    tag = models.ForeignKey(EventTag, on_delete=models.PROTECT)
+    tag = models.ForeignKey(EventTagsAvailable, on_delete=models.PROTECT)
 
     class Meta:
         verbose_name = 'tagged event'
-        constraints = [models.UniqueConstraint(fields=['event', 'tag'], name='one_tagging_per_event_and_tag')]
+        constraints = [models.UniqueConstraint(fields=['event', 'tag'], name='each_tag_once_per_event')]
 
     def __str__(self):
         return str(self.event)
 
+
+class PeriodManager(models.Manager):
+    def get_queryset(self):
+        return super().get_queryset().select_related('event')
 
 class Period(BasePositionModel):
     objects = PeriodManager()

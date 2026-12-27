@@ -3,7 +3,7 @@ the API. The browser tests cover the event list and its Filter."""
 from django.urls import reverse
 from model_mommy import mommy
 
-from main.models import Event, EventTag, Member
+from main.models import Event, EventTagsAvailable, Member
 from main.tests.test_edit_pages import EditPageTestCase, status
 
 
@@ -29,16 +29,17 @@ class EventTagTestCase(EditPageTestCase):
         self.assertNotContains(self.request(self.member, self.event.get_absolute_url()), 'Tags:')
 
     def test_an_admin_adds_a_tag_and_the_event_form_offers_it_with_its_note(self):
-        response = self.request(self.admin, reverse('admin:main_eventtag_add'),
+        response = self.request(self.admin, reverse('admin:main_eventtagsavailable_add'),
                                 {'name': 'First tag', 'note': 'What it means', 'position': 1, 'active': 'on'})
-        self.assertRedirects(response, reverse('admin:main_eventtag_changelist'), fetch_redirect_response=False)
+        self.assertRedirects(response, reverse('admin:main_eventtagsavailable_changelist'), fetch_redirect_response=False)
         self.assertEqual(self.offered(), ['First tag'])
         self.assertContains(self.request(self.member, reverse('event_add')),
                             'First tag <small class="text-muted">(What it means)</small>')
 
     def test_an_event_saved_with_two_tags_shows_both_on_its_page_and_in_the_api(self):
-        second, first = mommy.make(EventTag, name='Second', position=2), mommy.make(EventTag, name='First', position=1)
-        mommy.make(EventTag, name='Unused', position=3)
+        second = mommy.make(EventTagsAvailable, name='Second', position=2)
+        first = mommy.make(EventTagsAvailable, name='First', position=1)
+        mommy.make(EventTagsAvailable, name='Unused', position=3)
         self.request(self.member, reverse('event_add'), dict(self.data, tags=[second.id, first.id]))
         event = Event.objects.get(title='Rope practice')
         page = self.request(self.member, event.get_absolute_url()).content.decode()
@@ -50,11 +51,12 @@ class EventTagTestCase(EditPageTestCase):
         self.assertEqual({row['title']: row['tags'] for row in listed}, {'Rope practice': ['First', 'Second'], 'Knots': []})
 
     def test_the_event_page_shows_a_tags_note_when_pointed_at(self):
-        self.event.tags.add(mommy.make(EventTag, name='First', note='What it means'))
+        self.event.tags.add(mommy.make(EventTagsAvailable, name='First', note='What it means'))
         self.assertContains(self.request(self.member, self.event.get_absolute_url()), 'title="What it means">First</span>')
 
     def test_an_inactive_tag_is_offered_only_to_an_event_that_carries_it_and_a_save_keeps_it(self):
-        active, inactive = mommy.make(EventTag, name='Active'), mommy.make(EventTag, name='Inactive', active=False)
+        active = mommy.make(EventTagsAvailable, name='Active')
+        inactive = mommy.make(EventTagsAvailable, name='Inactive', active=False)
         self.event.tags.add(inactive)
         self.assertEqual(self.offered(), ['Active'])
         self.assertEqual(self.offered(self.event), ['Active', 'Inactive'])
@@ -66,18 +68,18 @@ class EventTagTestCase(EditPageTestCase):
         self.assertTrue(response.context['form'].errors['tags'])
 
     def test_the_site_refuses_to_delete_a_tag_until_no_event_carries_it(self):
-        tag = mommy.make(EventTag, name='First')
+        tag = mommy.make(EventTagsAvailable, name='First')
         self.event.tags.add(tag)
-        delete = reverse('admin:main_eventtag_delete', args=[tag.id])
+        delete = reverse('admin:main_eventtagsavailable_delete', args=[tag.id])
         response = self.request(self.admin, delete, {'post': 'yes'})
         self.assertContains(response, 'Cannot delete')
         self.assertContains(response, 'Knots')
-        self.assertTrue(EventTag.objects.filter(id=tag.id).exists())
+        self.assertTrue(EventTagsAvailable.objects.filter(id=tag.id).exists())
         self.event.tags.remove(tag)
         self.request(self.admin, delete, {'post': 'yes'})
-        self.assertFalse(EventTag.objects.filter(id=tag.id).exists())
+        self.assertFalse(EventTagsAvailable.objects.filter(id=tag.id).exists())
         # Deleting an event takes its tags with it and leaves the tag.
-        other = mommy.make(EventTag, name='Other')
+        other = mommy.make(EventTagsAvailable, name='Other')
         self.event.tags.add(other)
         self.event.delete()
-        self.assertTrue(EventTag.objects.filter(id=other.id).exists())
+        self.assertTrue(EventTagsAvailable.objects.filter(id=other.id).exists())

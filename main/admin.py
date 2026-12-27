@@ -75,8 +75,8 @@ class EventAdmin(SimpleHistoryAdmin):
         PeriodInline,
         ]
 
-@admin.register(EventTag)
-class EventTagAdmin(admin.ModelAdmin):
+@admin.register(EventTagsAvailable)
+class EventTagsAvailableAdmin(admin.ModelAdmin):
     list_display = ('name', 'note', 'position', 'active',)
 
 

@@ -15,7 +15,7 @@ from rules.contrib.views import PermissionRequiredMixin
 from dynamic_preferences.registries import global_preferences_registry
 
 from main.lib.gcal import get_gcal_manager
-from main.models import DoAvailable, Member, MemberStatusType, Event, EventTag, Participant, Period
+from main.models import DoAvailable, Member, MemberStatusType, Event, EventTagsAvailable, Participant, Period
 from main.models.event import every_username, leader_parts
 from main.views.api_views import EventFilter
 from main.views.member_views import MemberStatusTypeMixin
@@ -44,7 +44,7 @@ class EventListView(PermissionRequiredMixin, generic.ListView):
     def get_context_data(self, **kwargs):
         """Example: adding to the context, in addition to the query set """
         context = super().get_context_data(**kwargs)
-        context['tags'] = EventTag.objects.all()
+        context['tags'] = EventTagsAvailable.objects.all()
         return context
         # Add column sort for datatable (zero origin)
         #context['sortOrder'] = '4, "asc"'
@@ -125,7 +125,8 @@ class TagChoiceField(forms.ModelMultipleChoiceField):
 
 
 class EventForm(ModelForm):
-    tags = TagChoiceField(queryset=EventTag.objects.none(), required=False, widget=forms.CheckboxSelectMultiple)
+    tags = TagChoiceField(queryset=EventTagsAvailable.objects.none(), required=False,
+                          widget=forms.CheckboxSelectMultiple)
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
@@ -133,7 +134,7 @@ class EventForm(ModelForm):
         offered = Q(active=True)
         if self.instance.pk:
             offered |= Q(event=self.instance)
-        tags = EventTag.objects.filter(offered).distinct()
+        tags = EventTagsAvailable.objects.filter(offered).distinct()
         if tags:
             self.fields['tags'].queryset = tags
         else:

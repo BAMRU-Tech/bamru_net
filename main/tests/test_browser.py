@@ -21,7 +21,7 @@ try:
 except ImportError:
     BrowserError, sync_playwright = Exception, None
 
-from main.models import Event, EventTag, Member, MemberStatusType, Participant, Unavailable
+from main.models import Event, EventTagsAvailable, Member, MemberStatusType, Participant, Unavailable
 from main.tests.migration_data import KeepsMigrationData
 from main.tests.test_url_sweep import make_records, path_of
 
@@ -179,7 +179,8 @@ class BrowserPagesTestCase(BrowserTestCase):
 
     def test_the_event_list_shows_tags_and_the_filter_hides_events_by_tag(self):
         tomorrow = timezone.now() + timedelta(days=1)
-        first, second = mommy.make(EventTag, name='First tag'), mommy.make(EventTag, name='Second tag')
+        first = mommy.make(EventTagsAvailable, name='First tag')
+        second = mommy.make(EventTagsAvailable, name='Second tag')
         next_id = Event.objects.order_by('-id').first().id + 1
         both = mommy.make(Event, id=next_id, type='training', title='Both tags', start_at=tomorrow, finish_at=tomorrow)
         both.tags.set([first, second])
