@@ -9,6 +9,15 @@
 <strong class="d-none d-md-block" id="subhdr"></strong>
 {% endblock subheader %}
 
+{% block css %}
+{{ block.super }}
+<style>
+  /* An expanded row has room for a day's whole comment, where the day's cell shows a short form of it. */
+  #dTbl tr.child .dtr-data div { display: none !important; }
+  #dTbl tr.child .dtr-data div:first-child { display: block !important; }
+</style>
+{% endblock css %}
+
 {% block dtable %}
   <div id="tooltip"></div>
   <table id="dTbl" class="display table-bordered compact" style="width:100%">
@@ -67,6 +76,18 @@
 
 {% block table_options %}
 order: [[ 1, 'asc' ], [0, 'asc']],
+
+// An expanded row lists the columns that do not fit, and every day that has a comment.
+responsive: { details: { renderer: function (api, rowIdx, columns) {
+    var lines = columns.filter(function (col) {
+        return col.hidden || (dayColumns.includes(col.columnIndex) && col.data);
+    }).map(function (col) {
+        return '<li data-dtr-index="' + col.columnIndex + '" data-dt-row="' + col.rowIndex +
+            '" data-dt-column="' + col.columnIndex + '"><span class="dtr-title">' + col.title +
+            '</span> <span class="dtr-data">' + col.data + '</span></li>';
+    });
+    return lines.length ? $('<ul data-dtr-index="' + rowIdx + '" class="dtr-details"/>').append(lines.join('')) : false;
+} } },
 
 columnDefs: [  // Uses columns defs because columns titles aren't fixed
     { responsivePriority: 1, targets: 0 },

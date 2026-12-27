@@ -80,4 +80,14 @@
  {# After Datatables loads jquery #}
 {{ block.super }}
 
+<script>
+// Enter in a field of the add or edit dialog does what the dialog's button does.
+$(document).on('keydown', '#altEditor-modal form input', function (e) {
+    if (e.key == 'Enter') {
+        e.preventDefault();
+        $('#addRowBtn, #editRowBtn').click();
+    }
+});
+</script>
+
 {% endblock js %}

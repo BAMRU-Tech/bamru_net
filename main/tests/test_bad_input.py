@@ -27,7 +27,7 @@ NOTHING = 'no query string and an empty body'
 # The sweep puts a bad id in a placeholder, where the route's pattern lets it through: '<pk> unknown'.
 BAD_IDS = {'unknown': 987654321, 'not a number': 'junk', 'too large': 10 ** 25}
 # The sweep puts a junk value in each query parameter the view reads: '?year junk'.
-JUNK_QUERY_VALUES = {'junk': 'junk', 'too large': 10 ** 25}
+JUNK_QUERY_VALUES = {'junk': 'junk', 'too large': 10 ** 25, 'a NUL character': '\x00'}
 # The sweep sends a wrong type in place of a record: as the whole body of an API request ('body a list'), in every
 # field at once ('every field a string'), and in each field alone ('member a list'), using PATCH, which can change one
 # field.

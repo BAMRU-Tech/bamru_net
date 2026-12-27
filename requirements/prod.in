@@ -25,6 +25,7 @@ google-api-python-client
 google-auth
 httplib2
 Jinja2
+mgrs
 oauth2client
 phonenumbers
 phonenumberslite
@@ -40,5 +41,6 @@ setuptools
 social-auth-app-django
 twilio
 tzdata
+utm
 vobject
 whitenoise
