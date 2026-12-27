@@ -21,7 +21,7 @@ try:
 except ImportError:
     BrowserError, sync_playwright = Exception, None
 
-from main.models import Event, Member, MemberStatusType, Participant, Unavailable
+from main.models import Event, EventTagsAvailable, Member, MemberStatusType, Participant, Unavailable
 from main.tests.migration_data import KeepsMigrationData
 from main.tests.test_url_sweep import make_records, path_of
 
@@ -177,6 +177,37 @@ class BrowserPagesTestCase(BrowserTestCase):
         self.assertIn('Browser training', more_events.inner_text())
         # Current events still lists the operation.
         self.assertIn('Browser search', self.page.locator('#Upcoming').inner_text())
+        self.assertEqual(self.faults, [])
+
+    def test_the_event_list_shows_tags_and_the_filter_hides_events_by_tag(self):
+        tomorrow = timezone.now() + timedelta(days=1)
+        first = mommy.make(EventTagsAvailable, name='First tag')
+        second = mommy.make(EventTagsAvailable, name='Second tag')
+        next_id = Event.objects.order_by('-id').first().id + 1
+        both = mommy.make(Event, id=next_id, type='training', title='Both tags', start_at=tomorrow, finish_at=tomorrow)
+        both.tags.set([first, second])
+        mommy.make(Event, id=next_id + 1, type='training', title='One tag', start_at=tomorrow,
+                   finish_at=tomorrow).tags.set([first])
+        self.open('/event/')
+        self.assertIn('training \u00b7 First tag, Second tag',
+                      self.page.locator('#Upcoming tr', has_text='Both tags').inner_text())
+        more_events = self.page.locator('#dTbl')
+        self.page.locator('#All-hdr').click()
+        self.page.get_by_role('button', name='Filter').click()
+
+        def listed():
+            return {title for title in ('Both tags', 'One tag', 'Browser training') if title in more_events.inner_text()}
+
+        def click(column, tag):
+            self.page.locator('#show-filter .ms-container').nth(1).locator(column + ' li:visible', has_text=tag).click()
+
+        # An event with a hidden tag leaves the list, whatever other tags it carries.
+        click('.ms-selectable', 'Second tag')
+        self.assertEqual(listed(), {'One tag', 'Browser training'})
+        click('.ms-selectable', 'No tag')
+        self.assertEqual(listed(), {'One tag'})
+        click('.ms-selection', 'Second tag')
+        self.assertEqual(listed(), {'Both tags', 'One tag'})
         self.assertEqual(self.faults, [])
 
     def test_the_member_list_shows_a_member(self):

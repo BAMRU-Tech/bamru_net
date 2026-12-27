@@ -38,6 +38,21 @@ class OperationTypesAvailable(BasePositionModel):
     def __str__(self):
         return self.name
 
+class EventTagsAvailable(BasePositionModel):
+    """A tag an admin offers for events, such as a kind of training."""
+    name = models.CharField(max_length=255, unique=True)
+    note = models.CharField(max_length=255, blank=True, help_text='What the tag means. Shown beside the tag.')
+    active = models.BooleanField(
+        default=True,
+        help_text='Only an active tag is offered for new events. Events that carry an inactive tag keep it.')
+
+    class Meta(BasePositionModel.Meta):
+        ordering = ['position', 'name']
+
+    def __str__(self):
+        return self.name
+
+
 def _username_pattern(usernames):
     """What reads leaders texts for these usernames, [(username, id)]:
     ({username, lower case and single-spaced: id}, a pattern that matches any
@@ -143,6 +158,7 @@ class Event(BaseModel):
     additional_radio_channels = models.ManyToManyField(RadioChannelsAvailable, blank=True)
     handling_unit = models.CharField(max_length=255, blank=True, null=True)
     notifications_made = models.ManyToManyField(EventNotificationsAvailable, blank=True)
+    tags = models.ManyToManyField(EventTagsAvailable, blank=True, through='EventTag')
     status = models.CharField(
         choices=STATUS_TYPES, max_length=255,
         blank=True, null=True)
@@ -229,6 +245,19 @@ class Event(BaseModel):
             logistics_spreadsheet = LogisticsSpreadsheet(event=self)
             logistics_spreadsheet.save()
         return self.logistics_spreadsheet
+
+
+class EventTag(models.Model):
+    """One tag on one event. A tag that any event carries cannot be deleted."""
+    event = models.ForeignKey(Event, on_delete=models.CASCADE)
+    tag = models.ForeignKey(EventTagsAvailable, on_delete=models.PROTECT)
+
+    class Meta:
+        verbose_name = 'tagged event'
+        constraints = [models.UniqueConstraint(fields=['event', 'tag'], name='each_tag_once_per_event')]
+
+    def __str__(self):
+        return str(self.event)
 
 
 class PeriodManager(models.Manager):

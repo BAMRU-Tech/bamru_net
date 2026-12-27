@@ -176,7 +176,7 @@ class EventFilter(filters.FilterSet):
 
 class EventViewSet(BaseViewSet):
     def get_queryset(self):
-        qs = Event.objects.all().order_by('-start_at')
+        qs = Event.objects.all().order_by('-start_at').prefetch_related('tags')
         if getattr(self, 'action', None) != 'list':
             # fetch data used by EventDetailSerializer
             qs = qs.prefetch_related(

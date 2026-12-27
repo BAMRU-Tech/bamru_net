@@ -2,7 +2,7 @@ from django import forms
 from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from django.db.models import Prefetch
+from django.db.models import Prefetch, Q
 from django.forms.models import ModelForm, modelformset_factory
 from django.http import HttpResponse, HttpResponseRedirect, HttpResponseBadRequest, JsonResponse
 from django.shortcuts import get_object_or_404
@@ -18,7 +18,7 @@ from dynamic_preferences.registries import global_preferences_registry
 from main.lib.gcal import get_gcal_manager
 from main.lib.lat_lon import (EXAMPLE_LINES, UNREADABLE, NotAPoint, Unreadable, area_warning, degrees_text,
                               point_text, read_point)
-from main.models import DoAvailable, Member, MemberStatusType, Event, Participant, Period
+from main.models import DoAvailable, Member, MemberStatusType, Event, EventTagsAvailable, Participant, Period
 from main.models.event import every_username, leader_parts
 from main.views.api_views import EventFilter
 from main.views.member_views import MemberStatusTypeMixin
@@ -47,6 +47,7 @@ class EventListView(PermissionRequiredMixin, generic.ListView):
     def get_context_data(self, **kwargs):
         """Example: adding to the context, in addition to the query set """
         context = super().get_context_data(**kwargs)
+        context['tags'] = EventTagsAvailable.objects.all()
         return context
         # Add column sort for datatable (zero origin)
         #context['sortOrder'] = '4, "asc"'
@@ -119,6 +120,13 @@ class EventDetailView(PermissionRequiredMixin, generic.DetailView):
         return HttpResponseBadRequest('Error: No action set.')
 
 
+class TagChoiceField(forms.ModelMultipleChoiceField):
+    def label_from_instance(self, tag):
+        if not tag.note:
+            return tag.name
+        return format_html('{} <small class="text-muted">({})</small>', tag.name, tag.note)
+
+
 class EventForm(ModelForm):
     # One box for the event's point, read in any common form and saved as lat and lon.
     lat_lon = forms.CharField(
@@ -126,9 +134,12 @@ class EventForm(ModelForm):
         help_text='The command post or meeting point, in any form, such as decimal degrees, degrees and minutes, '
                   'UTM or USNG.')
 
+    tags = TagChoiceField(queryset=EventTagsAvailable.objects.none(), required=False,
+                          widget=forms.CheckboxSelectMultiple)
+
     class Meta:
         model = Event
-        fields = ['title', 'description', 'description_private', 'type',
+        fields = ['title', 'description', 'description_private', 'type', 'tags',
                   'location', 'location_private', 'lat_lon', 'leaders',
                   'start_at', 'finish_at',
                   'all_day', 'published',
@@ -161,6 +172,15 @@ class EventForm(ModelForm):
         # An edit page opened before the box existed posts no box; it leaves the point as stored.
         if self.is_bound and 'lat_lon' not in self.data:
             self.fields['lat_lon'].disabled = True
+        # The form offers the active tags, and any inactive tag this event already carries, so that a save keeps it.
+        offered = Q(active=True)
+        if self.instance.pk:
+            offered |= Q(event=self.instance)
+        tags = EventTagsAvailable.objects.filter(offered).distinct()
+        if tags:
+            self.fields['tags'].queryset = tags
+        else:
+            del self.fields['tags']
 
     def clean_lat_lon(self):
         """The point as lat and lon text to store, or None for no point. A saved point the member

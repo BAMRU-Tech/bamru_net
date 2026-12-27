@@ -53,12 +53,30 @@
       </div>
     </summary>
     <div id="show-filter" style="display: none">
+      {% if tags %}
+      {# With tags, the Filter holds a pair of lists for types and a pair for tags: side by side, or stacked on a phone. #}
+      <div class="d-md-flex">
+        <div class="mb-2 mr-md-5">
+          <div><strong>Type</strong></div>
+      {% endif %}
       <select id="filter-type" multiple="multiple" selectableHeader="Display type">
         <option value='meeting'>Meeting</option>
         <option value='operation'>Operation</option>
         <option value='training'>Training</option>
         <option value='community'>Community</option>
       </select>
+      {% if tags %}
+        </div>
+        <div class="mb-2">
+          <div><strong>Tag</strong></div>
+          <select id="filter-tag" multiple="multiple">
+            <option value="">No tag</option>
+            {% for tag in tags %}<option value="{{ tag.name }}">{{ tag.name }}</option>
+            {% endfor %}
+          </select>
+        </div>
+      </div>
+      {% endif %}
     </div>
     <table id="dTbl" class="display list table-bordered compact nowrap">
     </table>
@@ -247,6 +265,19 @@ $(document).ready(function() {
         }
     });
 
+    $('#filter-tag').multiSelect({
+        selectableHeader: '<div class="custom-header">Show</div>',
+        selectionHeader: '<div class="custom-header">Hide</div>',
+        afterSelect: function(values){
+            UpdateSubheaderBasedOnSettings(table);
+            table.draw().columns.adjust().responsive.recalc();
+        },
+        afterDeselect: function(values){
+            UpdateSubheaderBasedOnSettings(table);
+            table.draw().columns.adjust().responsive.recalc();
+        }
+    });
+
     // Set All Events range
     SetEventDates();
 
@@ -291,8 +322,12 @@ $(document).ready(function() {
 {% block functions %}
 var filterTypes = [];
 var filterTypesCap = [];
+var hiddenTags = [];  // the tags that the Filter lists under Hide; '' stands for an event with no tag
 const titleLength = 35;
 const locationLength = 20;
+
+// On a laptop, the Type column is wide enough for an event's tags as well.
+const typeWidth = {% if tags %}window.matchMedia('(min-width: 768px)').matches ? '22%' : '40px'{% else %}'40px'{% endif %};
 
 const colDefs = [
     { data: 'title', title: 'Title', responsivePriority: 1,
@@ -308,9 +343,13 @@ const colDefs = [
     { data: 'leaders', title: 'Leaders', width: '17%', responsivePriority: 4, className: 'wrap', },
     { data: 'start_at', title: 'Start', width: '20%', responsivePriority: 2,
       type: 'date', render: rDate, },
-    { data: 'type', title: 'Type', width: '40px', responsivePriority: 5,
+    { data: 'type', title: 'Type', width: typeWidth, responsivePriority: 5,
       render: function(data, type, row, meta) {
-          if (type == 'display' && row.published) data = '<b>' + data + '</b>';
+          if (type != 'display') return data;
+          if (row.published) data = '<b>' + data + '</b>';
+          // An event's tags follow its type, in grey.
+          if (row.tags.length)
+              data += $('<span class="text-muted">').text(' \u00b7 ' + row.tags.join(', ')).prop('outerHTML');
           return data;
       }
     },
@@ -350,13 +389,17 @@ function SetEventDates () {
     AddRowsByDate(table, startAfter, startBefore);
 }
 
-// Hide the event types that the Filter widget lists under Hide. DataTables asks this of every table on the page,
-// so it answers for More events only.
+// Hide the event types and the tags that the Filter widget lists under Hide. An event with a hidden tag is hidden,
+// whatever other tags it carries. DataTables asks this of every table on the page, so it answers for More events
+// only.
 $.fn.dataTable.ext.search.push(
     // Custom filter data is an array not an object, change this if cols reordered
-    function( settings, data, dataIndex ) {
+    function( settings, data, dataIndex, event ) {
         if (settings.nTable.id !== 'dTbl') {
             return true;
+        }
+        if (event.tags.length ? event.tags.some(tag => hiddenTags.includes(tag)) : hiddenTags.includes('')) {
+            return false;
         }
         //FX DB data bug allows event type to be Capitalized (remove when?)
         return filterTypes.includes(data[7]) || filterTypesCap.includes(data[7]);
@@ -408,6 +451,8 @@ function UpdateSubheaderBasedOnSettings (table) {
             filterTypes.push(eventType);
         }
     });
+
+    hiddenTags = $('#filter-tag option:selected').map(function() { return this.value; }).get();
 
     $('#subhdr').html(
         '<i class="fa fa-calendar"></i>  More events (' + filterTypes.join(', ') + ')');
