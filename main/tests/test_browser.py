@@ -232,6 +232,18 @@ class BrowserPagesTestCase(BrowserTestCase):
         self.assertEqual(shown, saved)
         self.assertEqual(self.faults, [])
 
+    def test_a_row_expanded_on_a_phone_shows_each_days_whole_comment(self):
+        today = timezone.localdate()
+        mommy.make(Unavailable, member=self.member, start_on=today, end_on=today, comment='Visiting family in Oregon')
+        self.page.set_viewport_size({'width': 375, 'height': 800})
+        self.open('/availability/')
+        row = self.page.locator('#dTbl tbody tr', has_text='Bea Browser')
+        # The day's cell has room for a mark only.
+        self.assertNotIn('Visiting', row.inner_text())
+        row.locator('td').first.click()
+        self.assertIn('Visiting family in Oregon', self.page.locator('#dTbl tr.child').inner_text())
+        self.assertEqual(self.faults, [])
+
     def test_enter_in_the_busy_period_dialog_adds_the_period(self):
         self.log_in(self.member)
         self.open('/member/{}/availability/'.format(self.member.id))
