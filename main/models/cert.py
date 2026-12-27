@@ -82,10 +82,10 @@ class CertType(BasePositionModel):
                     includes_other = True
                     continue
                 combined_descriptions.append((cert.subtype.position, description))
+            # A valid cert comes before an expired one, and then the higher rank comes first.
             if (not current.cert or
-                  (current.cert.is_expired and not cert.is_expired) or
-                  (current.cert.subtype.position > cert.subtype.position)
-            ):
+                    (cert.is_expired, cert.subtype.position) <
+                    (current.cert.is_expired, current.cert.subtype.position)):
                 current.cert = cert
                 current.color = cert.color
                 current.count += 1

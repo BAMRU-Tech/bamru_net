@@ -56,9 +56,15 @@ class DisplayCertTestCase(TestCase):
                 shown = self.medical.get_display_cert(certs)
                 self.assertEqual((shown.cert, shown.description, shown.color), (wfr, 'WFR', 'yellow'))
 
-    # The tests leave this out until someone fixes it: an expired higher-ranked cert that arrives after a valid
-    # lower-ranked one replaces it, so the cert that shows depends on the order the certs arrive in. The count, and so
-    # the "*" mark, counts replacements, not certs.
+    def test_a_valid_cert_is_shown_rather_than_an_expired_one_of_higher_rank(self, now):
+        wfr, wfa = self.cert(self.wfr, days(-10)), self.cert(self.wfa, days(700))
+        for certs in ([wfr, wfa], [wfa, wfr]):
+            with self.subTest(certs=certs):
+                shown = self.medical.get_display_cert(certs)
+                self.assertEqual((shown.cert, shown.description, shown.color), (wfa, 'WFA', 'limegreen'))
+
+    # The tests leave the count out until someone fixes it: the count, and so the "*" mark, counts replacements, not
+    # certs.
 
     def test_an_other_cert_shows_its_own_description_cut_to_the_types_length(self, now):
         cert = self.cert(self.other, description='Avalanche level 1')
