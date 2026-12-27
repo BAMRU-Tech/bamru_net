@@ -4,7 +4,10 @@
 
 1. Install the requirements, with Python 3.13: `pip install -r requirements/test.txt`.
 2. Copy `dot_env.sample` to `.env`. Its settings use SQLite, so no database server is needed.
-3. Run `python manage.py test main`. The few tests that need API keys are skipped.
+3. Run `python manage.py test main`. Whatever `.env` holds, no test can send a message or connect to another
+   machine: the test runner (`bamru_net/test_runner.py`) blanks every key first, so the few tests that need
+   real keys are skipped. Twilio's test credentials are kept, and the one test that uses them runs when they
+   are set.
 4. The browser tests (`main/tests/test_browser.py`) use Chrome if the machine has it, or the browser that
    `playwright install chromium` installs. Without a browser or the internet, the test run skips them.
 

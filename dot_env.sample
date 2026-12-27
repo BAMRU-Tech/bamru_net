@@ -23,7 +23,8 @@ DJANGO_STATIC_ROOT=static
 MEDIA_ROOT=media
 WIKI_URL='https://example.com/'
 
-#MESSAGE_FILE_PATH=/tmp/message_log
+# Email and SMS go to files in this folder instead of being sent. The folder must exist.
+MESSAGE_FILE_PATH=/tmp
 LOG_ROOT=/tmp
 USE_SENTRY=0
 SENTRY_DSN=''
