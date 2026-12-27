@@ -82,6 +82,9 @@ language: { emptyTable: 'No participants selected' },
 
 {% endblock table_buttons_first %}
 
+{# The filter adds members by status. Those already on the period stay out, as they do when the page loads. #}
+{% block added_row_left_out %}if (membersOnPeriod.includes(data.id)) continue;{% endblock %}
+
 {% block initComplete %}
 SetMemberFilter (table);
 EnableMarkSelection(table);
@@ -90,6 +93,7 @@ EnableMarkSelection(table);
 {% block functions %}
 
 const url = new URL(window.location.href);
+const membersOnPeriod = {{ members_on_period }};
 
 function AddParticipant ( e, dt, node, config ) {
         var members = [];
