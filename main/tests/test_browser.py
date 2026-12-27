@@ -87,8 +87,10 @@ class BrowserTestCase(KeepsMigrationData, StaticLiveServerTestCase):
     def log_in(self, member):
         client = Client()
         client.force_login(member)
-        self.page.context.add_cookies([{'name': settings.SESSION_COOKIE_NAME, 'url': self.live_server_url,
-                                        'value': client.cookies[settings.SESSION_COOKIE_NAME].value}])
+        # The login page also gives the browser the cookie that a page's save must send back.
+        client.get(settings.LOGIN_URL)
+        self.page.context.add_cookies([{'name': name, 'url': self.live_server_url, 'value': client.cookies[name].value}
+                                       for name in (settings.SESSION_COOKIE_NAME, settings.CSRF_COOKIE_NAME)])
 
     def to_the_site(self, url):
         return url.startswith(self.live_server_url)
@@ -241,6 +243,18 @@ class BrowserPagesTestCase(BrowserTestCase):
         row.locator('td').first.click()
         self.assertIn('Visiting family in Oregon', self.page.locator('#dTbl tr.child').inner_text())
         self.assertEqual(self.faults, [])
+
+    def test_enter_in_the_busy_period_dialog_adds_the_period(self):
+        self.log_in(self.member)
+        self.open('/member/{}/availability/'.format(self.member.id))
+        self.page.get_by_role('button', name='Add').click()
+        self.page.locator('#start_on').fill('2030-01-05')
+        self.page.locator('#end_on').fill('2030-01-09')
+        self.page.locator('#comment').fill('Away')
+        self.page.locator('#comment').press('Enter')
+        self.page.locator('#dTbl').get_by_text('Away').wait_for(timeout=5000)
+        self.assertEqual(self.page.url, self.live_server_url + '/member/{}/availability/'.format(self.member.id))
+        self.assertEqual(Unavailable.objects.get().comment, 'Away')
 
     def test_a_status_added_through_the_availability_filter_gets_a_cell_for_each_day(self):
         tomorrow = timezone.localdate() + timedelta(days=1)
