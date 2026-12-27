@@ -9,6 +9,14 @@
 </strong>
 {% endblock subheader %}
 
+{% block css %}
+{{ block.super }}
+<style>
+  /* The tag tick boxes sit in a row, and wrap on a narrow screen. */
+  #id_tags .form-check { display: inline-block; margin-right: 1rem; }
+</style>
+{% endblock css %}
+
 {% block content %}
 <main role="main" class="container-fluid">
   <div id="content">

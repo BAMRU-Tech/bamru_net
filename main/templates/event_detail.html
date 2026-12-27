@@ -64,6 +64,12 @@
     <p><strong>Leaders:</strong>
       {% for leader in leaders %}{% if leader.id != 0 %}<a href="{% url 'member_detail' leader.id %}">{{ leader.name }}</a>{% else %}{{ leader.name }}{% endif %}{% endfor %}
     </p>
+    {% with tags=event.tags.all %}{% if tags %}
+    <p id="tags"><strong>Tags:</strong>
+      {% for tag in tags %}<span class="badge badge-light border font-weight-normal" style="font-size: 90%"{% if tag.note %} title="{{ tag.note }}"{% endif %}>{{ tag.name }}</span>
+      {% endfor %}
+    </p>
+    {% endif %}{% endwith %}
     <p>
       <strong>Start:</strong>
       {% if event.all_day %}
