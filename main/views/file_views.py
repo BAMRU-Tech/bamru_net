@@ -89,4 +89,10 @@ def member_photo_by_id_view(request, id, format):
         f = photos[0].gallery_thumb
     else:
         raise Http404()
-    return download_file_helper(f.url, photos[0].name)
+    try:
+        url = f.url  # Makes the resized copy when storage has none yet.
+    except Exception:
+        if photos[0].file.storage.exists(photos[0].file.name):
+            raise
+        raise Http404("The photo's file is not in storage.")
+    return download_file_helper(url, photos[0].name)
