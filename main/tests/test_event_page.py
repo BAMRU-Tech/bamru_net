@@ -147,3 +147,18 @@ class EventLeadersTestCase(ActivityTestCase):
                             '<a href="{}">Ann Lee</a> (TL)'.format(self.member.get_absolute_url()))
         led = {m: activity_rows(m, NOW, member_entries(m), records_from(NOW))['total'].led_events['training'] for m in (self.member, self.other)}
         self.assertEqual(led, {self.member: 1, self.other: 0})
+
+
+class EventDescriptionTestCase(ActivityTestCase):
+    def test_each_description_keeps_its_line_breaks(self):
+        event = self.make_event('training', when(2024, 1, 10))
+        event.description = 'Meet at <b>the gate</b>\n\n1. Rope\n2. Helmet'
+        event.description_private = 'Gate code\nsecond line'
+        event.save()
+        client = Client()
+        client.force_login(self.other)
+        response = client.get(reverse('event_detail', args=[event.id]))
+        # Each line starts below its label, and what a member typed is still escaped.
+        self.assertContains(response, '<strong>Description:</strong><br> '
+                                      'Meet at &lt;b&gt;the gate&lt;/b&gt;<br><br>1. Rope<br>2. Helmet')
+        self.assertContains(response, '<strong>Private Description:</strong><br> Gate code<br>second line')
