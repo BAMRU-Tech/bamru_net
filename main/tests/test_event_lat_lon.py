@@ -308,7 +308,7 @@ class EventLatLonPageTestCase(TestCase):
     def test_each_place_has_its_own_map_pin(self):
         def pin(place, query):
             return ('<a target="_blank" aria-label="Google Maps: the {0}" title="Google Maps: the {0}"\n'
-                    '         href="https://google.com/maps/search/?api=1&query={1}">').format(place, query)
+                    '         href="https://www.google.com/maps/search/?api=1&query={1}">').format(place, query)
         response = self.client.get('/event/{}/'.format(self.event.id))
         self.assertContains(response, pin('Location', 'Donner%20Summit'))
         self.assertContains(response, 'google.com/maps', count=1)
