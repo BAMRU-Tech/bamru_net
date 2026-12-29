@@ -21,7 +21,7 @@ try:
 except ImportError:
     BrowserError, sync_playwright = Exception, None
 
-from main.models import Event, Member, MemberStatusType, Participant, Unavailable
+from main.models import Event, EventTagsAvailable, Member, MemberStatusType, Participant, Unavailable
 from main.tests.migration_data import KeepsMigrationData
 from main.tests.test_url_sweep import make_records, path_of
 
@@ -87,8 +87,10 @@ class BrowserTestCase(KeepsMigrationData, StaticLiveServerTestCase):
     def log_in(self, member):
         client = Client()
         client.force_login(member)
-        self.page.context.add_cookies([{'name': settings.SESSION_COOKIE_NAME, 'url': self.live_server_url,
-                                        'value': client.cookies[settings.SESSION_COOKIE_NAME].value}])
+        # The login page also gives the browser the cookie that a page's save must send back.
+        client.get(settings.LOGIN_URL)
+        self.page.context.add_cookies([{'name': name, 'url': self.live_server_url, 'value': client.cookies[name].value}
+                                       for name in (settings.SESSION_COOKIE_NAME, settings.CSRF_COOKIE_NAME)])
 
     def to_the_site(self, url):
         return url.startswith(self.live_server_url)
@@ -177,6 +179,37 @@ class BrowserPagesTestCase(BrowserTestCase):
         self.assertIn('Browser search', self.page.locator('#Upcoming').inner_text())
         self.assertEqual(self.faults, [])
 
+    def test_the_event_list_shows_tags_and_the_filter_hides_events_by_tag(self):
+        tomorrow = timezone.now() + timedelta(days=1)
+        first = mommy.make(EventTagsAvailable, name='First tag')
+        second = mommy.make(EventTagsAvailable, name='Second tag')
+        next_id = Event.objects.order_by('-id').first().id + 1
+        both = mommy.make(Event, id=next_id, type='training', title='Both tags', start_at=tomorrow, finish_at=tomorrow)
+        both.tags.set([first, second])
+        mommy.make(Event, id=next_id + 1, type='training', title='One tag', start_at=tomorrow,
+                   finish_at=tomorrow).tags.set([first])
+        self.open('/event/')
+        self.assertIn('training \u00b7 First tag, Second tag',
+                      self.page.locator('#Upcoming tr', has_text='Both tags').inner_text())
+        more_events = self.page.locator('#dTbl')
+        self.page.locator('#All-hdr').click()
+        self.page.get_by_role('button', name='Filter').click()
+
+        def listed():
+            return {title for title in ('Both tags', 'One tag', 'Browser training') if title in more_events.inner_text()}
+
+        def click(column, tag):
+            self.page.locator('#show-filter .ms-container').nth(1).locator(column + ' li:visible', has_text=tag).click()
+
+        # An event with a hidden tag leaves the list, whatever other tags it carries.
+        click('.ms-selectable', 'Second tag')
+        self.assertEqual(listed(), {'One tag', 'Browser training'})
+        click('.ms-selectable', 'No tag')
+        self.assertEqual(listed(), {'One tag'})
+        click('.ms-selection', 'Second tag')
+        self.assertEqual(listed(), {'Both tags', 'One tag'})
+        self.assertEqual(self.faults, [])
+
     def test_the_member_list_shows_a_member(self):
         self.open('/member/')
         self.assertIn('Bea Browser', self.page.locator('table').first.inner_text())
@@ -229,6 +262,43 @@ class BrowserPagesTestCase(BrowserTestCase):
                  timezone.localtime(self.event.finish_at).date().isoformat())
         self.assertEqual(shown, saved)
         self.assertEqual(self.faults, [])
+
+    def test_a_status_shown_again_on_the_participant_add_page_leaves_out_members_on_the_period(self):
+        Member.objects.filter(pk=self.officer.pk).update(first_name='Olly', last_name='Officer')
+        period = self.event.period_set.get()
+        mommy.make(Participant, member=self.member, period=period)
+        self.open('/event/participant/add/{}/'.format(period.id))
+        self.page.get_by_role('button', name='Filter').click()
+        # A click on a status under Show moves it to Hide, and a click there moves it back.
+        self.page.locator('.ms-selectable li:visible', has_text='Technical Member').click()
+        self.page.locator('#dTbl').get_by_text('No participants selected').wait_for(timeout=5000)
+        self.page.locator('.ms-selection li:visible', has_text='Technical Member').click()
+        self.page.locator('#dTbl').get_by_text('Olly Officer').wait_for(timeout=5000)
+        self.assertNotIn('Bea Browser', self.page.locator('#dTbl').inner_text())
+
+    def test_a_row_expanded_on_a_phone_shows_each_days_whole_comment(self):
+        today = timezone.localdate()
+        mommy.make(Unavailable, member=self.member, start_on=today, end_on=today, comment='Visiting family in Oregon')
+        self.page.set_viewport_size({'width': 375, 'height': 800})
+        self.open('/availability/')
+        row = self.page.locator('#dTbl tbody tr', has_text='Bea Browser')
+        # The day's cell has room for a mark only.
+        self.assertNotIn('Visiting', row.inner_text())
+        row.locator('td').first.click()
+        self.assertIn('Visiting family in Oregon', self.page.locator('#dTbl tr.child').inner_text())
+        self.assertEqual(self.faults, [])
+
+    def test_enter_in_the_busy_period_dialog_adds_the_period(self):
+        self.log_in(self.member)
+        self.open('/member/{}/availability/'.format(self.member.id))
+        self.page.get_by_role('button', name='Add').click()
+        self.page.locator('#start_on').fill('2030-01-05')
+        self.page.locator('#end_on').fill('2030-01-09')
+        self.page.locator('#comment').fill('Away')
+        self.page.locator('#comment').press('Enter')
+        self.page.locator('#dTbl').get_by_text('Away').wait_for(timeout=5000)
+        self.assertEqual(self.page.url, self.live_server_url + '/member/{}/availability/'.format(self.member.id))
+        self.assertEqual(Unavailable.objects.get().comment, 'Away')
 
     def test_a_status_added_through_the_availability_filter_gets_a_cell_for_each_day(self):
         tomorrow = timezone.localdate() + timedelta(days=1)

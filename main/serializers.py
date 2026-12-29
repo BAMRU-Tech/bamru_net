@@ -225,9 +225,11 @@ class PeriodSerializer(serializers.HyperlinkedModelSerializer):
 
 
 class EventListSerializer(serializers.HyperlinkedModelSerializer):
+    tags = serializers.SlugRelatedField(many=True, read_only=True, slug_field='name')
+
     class Meta:
         model = Event
-        fields = ('id', 'title', 'type', 'leaders', 'description', 'location',
+        fields = ('id', 'title', 'type', 'tags', 'leaders', 'description', 'location',
                   'lat', 'lon', 'start_at', 'finish_at', 'all_day', 'published',)
 
 
