@@ -16,6 +16,8 @@ aiosignal==1.4.0
     # via aiohttp
 asgiref==3.10.0
     # via django
+astral==3.2
+    # via -r prod.in
 attrs==25.4.0
     # via aiohttp
 azure-core==1.38.0
@@ -298,6 +300,8 @@ typing-extensions==4.15.0
     #   azure-storage-blob
     #   grpcio
 tzdata==2025.2
+    # via -r prod.in
+tzfpy==2.2.0
     # via -r prod.in
 uritemplate==4.2.0
     # via google-api-python-client

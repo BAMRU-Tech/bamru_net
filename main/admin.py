@@ -75,6 +75,16 @@ class EventAdmin(SimpleHistoryAdmin):
         PeriodInline,
         ]
 
+@admin.register(County)
+class CountyAdmin(admin.ModelAdmin):
+    list_display = ('fips', 'name')
+    search_fields = ('fips', 'name')
+
+@admin.register(PointLookup)
+class PointLookupAdmin(admin.ModelAdmin):
+    list_display = ('lat', 'lon', 'county', 'near_miles', 'counties_asked_at', 'elevation_feet', 'elevation_asked_at')
+    list_select_related = ('county',)
+
 @admin.register(EventTagsAvailable)
 class EventTagsAvailableAdmin(admin.ModelAdmin):
     list_display = ('name', 'note', 'position', 'active',)

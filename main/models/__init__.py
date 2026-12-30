@@ -11,3 +11,4 @@ from .message import RsvpTemplate, Message, Distribution, OutboundSms, InboundSm
 from .file import DataFile, MemberPhoto
 from .documents import Aar, AhcLog, DocumentTemplate, DoLog, LogisticsSpreadsheet
 from .remote import RemoteMapping, RemoteServer, RemoteServerAPIKey
+from .point import County, PointLookup
