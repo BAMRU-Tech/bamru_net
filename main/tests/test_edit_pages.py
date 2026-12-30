@@ -110,6 +110,15 @@ class EventEditTestCase(EditPageTestCase):
         self.assertTrue(response.context['form'].errors)
         self.assertFalse(Event.objects.filter(title='Rope practice').exists())
 
+    def test_an_event_with_no_start_starts_now_so_it_cannot_finish_in_the_past(self):
+        no_start = dict(self.data, start_at_0='', start_at_1='')
+        response = self.request(self.member, reverse('event_add'), dict(no_start, finish_at_0='2000-01-01'))
+        self.assertEqual(response.status_code, 200)
+        self.assertIn('finish_at', response.context['form'].errors)
+        before = timezone.now()
+        self.request(self.member, reverse('event_add'), dict(no_start, finish_at_0='2099-01-01'))
+        self.assertTrue(before <= Event.objects.get(title='Rope practice').start_at <= timezone.now())
+
     def test_any_member_edits_an_event(self):
         event = mommy.make(Event, type='training', title='Knots')
         response = self.request(self.member, reverse('event_update', args=[event.id]), self.data)

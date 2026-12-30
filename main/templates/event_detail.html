@@ -44,20 +44,20 @@
     <p><strong>Location:</strong>
       <span class="copy-on-tap">{{ event.location|urlize }}</span>
       <a target="_blank" aria-label="Google Maps: the Location" title="Google Maps: the Location"
-         href="https://google.com/maps/search/?api=1&query={{ event.location|urlencode }}">
+         href="https://www.google.com/maps/search/?api=1&query={{ event.location|urlencode }}">
         <i class="fa fa-map-marker"></i>
       </a>
       {% if event.location_private %}
       <br><strong>Private Location:</strong> <span class="copy-on-tap">{{ event.location_private|urlize }}</span>
       <a target="_blank" aria-label="Google Maps: the Private Location" title="Google Maps: the Private Location"
-         href="https://google.com/maps/search/?api=1&query={{ event.location_private|urlencode }}">
+         href="https://www.google.com/maps/search/?api=1&query={{ event.location_private|urlencode }}">
         <i class="fa fa-map-marker"></i>
       </a>
       {% endif %}
       {% if event.point %}
       <br><strong>Lat/Lon:</strong> <span class="copy-on-tap">{{ event.lat }}, {{ event.lon }}</span>
       <a target="_blank" aria-label="Google Maps: the Lat/Lon" title="Google Maps: the Lat/Lon"
-         href="https://google.com/maps/search/?api=1&query={{ event.lat|urlencode }}%2C{{ event.lon|urlencode }}">
+         href="https://www.google.com/maps/search/?api=1&query={{ event.lat|urlencode }}%2C{{ event.lon|urlencode }}">
         <i class="fa fa-map-marker"></i>
       </a>
       {% endif %}
