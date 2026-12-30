@@ -231,7 +231,7 @@ class GcalManager:
 
             print("building batch request")
             for event in batch:
-                if event.private_calendar if include_private else event.published:
+                if event.published or (include_private and event.private_calendar):
                     batch_insert.add(
                         self.client.events().insert(
                             calendarId=calendar_id,

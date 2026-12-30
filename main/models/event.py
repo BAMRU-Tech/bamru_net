@@ -178,7 +178,8 @@ class Event(BaseModel):
         )
     )
     # On the private calendar. A published event is on the public calendar and the private one.
-    private_calendar = models.BooleanField(default=False)
+    # The database keeps the default too, so the previous build can still add events during a release.
+    private_calendar = models.BooleanField(default=False, db_default=False)
     gcal_id = models.CharField(max_length=255, blank=True, null=True)  # deprecated: we are switching to gcal event IDs derived from our own event IDs
     gcal_id_private = models.CharField(max_length=255, blank=True, null=True)  # deprecated: we are switching to gcal event IDs derived from our own event IDs
     history = HistoricalRecords(m2m_fields=[notifications_made])

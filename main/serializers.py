@@ -232,6 +232,12 @@ class EventListSerializer(serializers.HyperlinkedModelSerializer):
         fields = ('id', 'title', 'type', 'tags', 'leaders', 'description', 'location',
                   'lat', 'lon', 'start_at', 'finish_at', 'all_day', 'published', 'private_calendar',)
 
+    def validate(self, data):
+        # A client that sends only Published puts the event on both calendars or takes it off both.
+        if 'published' in data:
+            data.setdefault('private_calendar', data['published'])
+        return data
+
 
 class EventDetailSerializer(EventListSerializer):
     period_set = PeriodSerializer(many=True, read_only=True)
