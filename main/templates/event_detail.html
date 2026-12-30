@@ -36,10 +36,10 @@
 <main role="main" class="container-fluid">
   <div id="content">
     {% if event.description %}
-    <p><strong>Description:</strong> {{ event.description|urlize }}</p>
+    <p><strong>Description:</strong><br> {{ event.description|urlize|linebreaksbr }}</p>
     {% endif %}
     {% if event.description_private %}
-    <p><strong>Private Description:</strong> {{ event.description_private|urlize }}</p>
+    <p><strong>Private Description:</strong><br> {{ event.description_private|urlize|linebreaksbr }}</p>
     {% endif %}
     <p><strong>Location:</strong>
       <span class="copy-on-tap">{{ event.location|urlize }}</span>
