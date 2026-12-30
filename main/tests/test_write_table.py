@@ -145,6 +145,11 @@ LEFT_OUT = (
     'accounts/',
     'api-auth/',
     'api-token-auth/',
+    # The event page's lookups, which answer GET alone: a GET may store what outside services answered for the
+    # event's point, and never anything a member sends.
+    'event/<int:pk>/forecast/',
+    'event/<int:pk>/county/',
+    'event/<int:pk>/elevation/',
     # Other packages' routes, with rules of their own.
     'admin/',
     'openid/',

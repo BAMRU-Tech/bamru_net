@@ -12,6 +12,7 @@ https://docs.djangoproject.com/en/2.0/ref/settings/
 
 import logging
 import os
+import tempfile
 import sentry_sdk
 from firebase_admin import initialize_app
 from dotenv import load_dotenv, find_dotenv
@@ -354,6 +355,33 @@ GOOGLE_MAPS_API_KEY = os.environ.get('GOOGLE_MAPS_API_KEY', '')
 GOOGLE_CREDENTIALS_FILE = os.environ.get('GOOGLE_CREDENTIALS_FILE', '')
 
 EXPO_APP = True
+
+
+def lookups_cache(path):
+    """The 'lookups' cache, in files in the folder at path, made if it's missing. Django reads the files back with
+    pickle, which runs whatever code a file holds, so when another user may write to the folder, or it can't be
+    made, the cache is in each server process's memory instead, and the site logs why."""
+    try:
+        os.makedirs(path, 0o700, exist_ok=True)
+        folder = os.stat(path)
+    except OSError as problem:
+        logging.getLogger(__name__).error('The lookups cache is in memory: %s', problem)
+    else:
+        if folder.st_uid == os.getuid() and not folder.st_mode & 0o022:
+            return {'BACKEND': 'django.core.cache.backends.filebased.FileBasedCache', 'LOCATION': path,
+                    'OPTIONS': {'MAX_ENTRIES': 5000}}
+        logging.getLogger(__name__).error('The lookups cache is in memory: other users may write to %s', path)
+    return {'BACKEND': 'django.core.cache.backends.locmem.LocMemCache', 'LOCATION': 'lookups'}
+
+
+# The default cache is Django's own: in memory, in each server process. The event page's forecast, and its notes
+# of a service being asked or giving no answer, are kept apart from it, in files that all of the server's processes
+# and their background fetches share, so the processes seldom ask a service the same question twice.
+CACHES = {
+    'default': {'BACKEND': 'django.core.cache.backends.locmem.LocMemCache'},
+    'lookups': lookups_cache(os.environ.get('LOOKUP_CACHE_DIR') or os.path.join(
+        tempfile.gettempdir(), 'bamru_net_lookups_{}'.format(os.getuid()))),
+}
 
 Q_CLUSTER = {
     'workers': 1,

@@ -1,6 +1,7 @@
 # The packages the site uses directly. scripts/compile_requirements.sh generates prod.txt from this file, and
 # prod.txt pins every version, including the packages these ones need.
 # Keep exact versions out of this file: Dependabot bumps them in prod.txt.
+astral
 azure-storage-blob
 bcrypt
 blessed
@@ -41,6 +42,7 @@ setuptools
 social-auth-app-django
 twilio
 tzdata
+tzfpy
 utm
 vobject
 whitenoise
