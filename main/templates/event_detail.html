@@ -88,7 +88,7 @@
       {% endif %}
     <br>
       <strong>All day:</strong> {{ event.all_day }}
-      <strong>Published:</strong> {{ event.published }}
+      <strong>Calendars:</strong> {{ event.get_calendars_display }}
       {% if event.ahc_log %}
         <br><a href="{{ event.ahc_log.url }}">AHC Log</a>
       {% endif %}

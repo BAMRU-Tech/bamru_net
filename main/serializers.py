@@ -230,7 +230,7 @@ class EventListSerializer(serializers.HyperlinkedModelSerializer):
     class Meta:
         model = Event
         fields = ('id', 'title', 'type', 'tags', 'leaders', 'description', 'location',
-                  'lat', 'lon', 'start_at', 'finish_at', 'all_day', 'published',)
+                  'lat', 'lon', 'start_at', 'finish_at', 'all_day', 'published', 'private_calendar',)
 
 
 class EventDetailSerializer(EventListSerializer):
