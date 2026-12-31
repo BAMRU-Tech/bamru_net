@@ -170,7 +170,7 @@ class Event(BaseModel):
         help_text='All Day events do not have a start or end time.')
     created_by = models.ForeignKey(Member, null=True, on_delete=models.SET_NULL)
     published = models.BooleanField(
-        default=False,
+        default=False, db_default=False,
         help_text=(
             'Published events appear on the public website and the public calendar, '
             'as well as the team calendar. '
