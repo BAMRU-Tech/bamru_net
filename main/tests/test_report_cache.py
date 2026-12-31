@@ -562,7 +562,7 @@ class ReportCacheTestCase(ActivityTestCase):
     # (docs/activity-reports.md); not a proof: a queryset's update or bulk_update, a save of chosen fields, SQL
     # through a cursor or a migration's RunSQL, loaddata and a raw save. The lines it lets pass are the updates of
     # sets and dicts, the Google APIs' updates, the cache's own read, the member page's time limit for its Last
-    # table, and a migration's fill of a column that no report reads, as they are today.
+    # table, and a migration's fill and its drop of columns that no report reads, as they are today.
     KNOWN = {
         ('main/lib/admin.py', 'return self.directory.users().update('),
         ('main/lib/gcal.py', 'event = self.client.events().update('),
@@ -591,6 +591,7 @@ class ReportCacheTestCase(ActivityTestCase):
         ('main/views/auth_views.py', 'users.update([e.member for e in emails])'),
         ('main/migrations/0054_event_calendars.py',
          "apps.get_model('main', 'Event').objects.filter(published=True).update(calendars='public')"),
+        ('main/migrations/0056_drop_event_published.py', 'migrations.RunSQL('),
     }
 
     def test_no_code_of_the_site_writes_past_save(self):
