@@ -138,7 +138,7 @@ class EventForm(ModelForm):
                           widget=forms.CheckboxSelectMultiple)
 
     calendars = forms.ChoiceField(
-        choices=Event.CALENDAR_CHOICES, required=False,
+        choices=Event.CALENDAR_CHOICES, initial='none', required=False,
         help_text='Private: the calendar members subscribe to, with the private location and description. '
                   'Public: anyone can see the event, its location, description, and leaders.')
 
@@ -174,7 +174,6 @@ class EventForm(ModelForm):
         super().__init__(*args, **kwargs)
         if self.instance.lat and self.instance.lon:
             self.initial['lat_lon'] = '{}, {}'.format(self.instance.lat, self.instance.lon)
-        self.initial['calendars'] = self.instance.calendars
         # An edit page opened before the box existed posts no box; it leaves the point as stored.
         if self.is_bound and 'lat_lon' not in self.data:
             self.fields['lat_lon'].disabled = True
@@ -221,7 +220,6 @@ class EventForm(ModelForm):
         return self.cleaned_data['calendars'] or 'none'
 
     def save(self, commit=True):
-        self.instance.calendars = self.cleaned_data['calendars']
         if 'lat_lon' in self.changed_data:
             self.instance.lat, self.instance.lon = self.cleaned_data['lat_lon'] or (None, None)
         return super().save(commit)

@@ -70,7 +70,7 @@ class GoogleTestCase(TestCase):
 class CalendarTestCase(GoogleTestCase):
     def setUp(self):
         super().setUp()
-        self.event = mommy.make(Event, type='training', title='Knots', location='Example Park', published=True)
+        self.event = mommy.make(Event, type='training', title='Knots', location='Example Park', calendars='public')
 
     def test_a_published_event_goes_on_both_calendars(self):
         get_gcal_manager().sync_event(self.event)
@@ -118,14 +118,14 @@ class CalendarTestCase(GoogleTestCase):
         edit = reverse('event_update', args=[self.event.id])
         data = {'title': 'Knots', 'type': 'training', 'location': 'Example Park', 'leaders': 'Pat',
                 'start_at_0': '2026-12-12', 'start_at_1': '09:00', 'finish_at_0': '2026-12-12', 'finish_at_1': '15:00'}
-        for choice, label, published, private, asked in (
-                ('private', 'Private', False, True, [('DELETE', 'public'), ('POST', 'private')]),
-                ('public', 'Private and public', True, True, [('POST', 'public'), ('POST', 'private')]),
-                ('none', 'None', False, False, [('DELETE', 'public'), ('DELETE', 'private')])):
+        for choice, label, asked in (
+                ('private', 'Private', [('DELETE', 'public'), ('POST', 'private')]),
+                ('public', 'Private and public', [('POST', 'public'), ('POST', 'private')]),
+                ('none', 'None', [('DELETE', 'public'), ('DELETE', 'private')])):
             with self.subTest(choice=choice):
                 self.assertEqual(self.client.post(edit, dict(data, calendars=choice)).status_code, 302)
                 self.event.refresh_from_db()
-                self.assertEqual((self.event.published, self.event.private_calendar), (published, private))
+                self.assertEqual((self.event.calendars, self.event.published), (choice, choice == 'public'))
                 self.assertEqual(self.asked(), asked)
                 self.assertContains(self.client.get(self.event.get_absolute_url()),
                                     '<strong>Calendars:</strong> {}\n'.format(label))
@@ -134,23 +134,23 @@ class CalendarTestCase(GoogleTestCase):
     def test_the_api_puts_an_event_on_each_calendar(self):
         self.client.force_login(mommy.make(Member, status=status('TM')))
         url = reverse('api:event-detail', args=[self.event.id])
-        Event.objects.filter(id=self.event.id).update(published=False, private_calendar=False)
+        Event.objects.filter(id=self.event.id).update(published=False, calendars='none')
 
         def patch(**sent):
             return self.client.patch(url, sent, content_type='application/json').data
 
         # An app that knows only Published gets both calendars or neither, as before.
-        self.assertEqual(patch(published=True)['private_calendar'], True)
+        self.assertEqual(patch(published=True)['calendars'], 'public')
         self.assertEqual(self.asked(), [('POST', 'public'), ('POST', 'private')])
         patch(published=False)
         self.assertEqual(self.asked(), [('DELETE', 'public'), ('DELETE', 'private')])
-        patch(private_calendar=True)
+        self.assertEqual(patch(calendars='private')['published'], False)
         self.assertEqual(self.asked(), [('DELETE', 'public'), ('POST', 'private')])
-        listed = self.client.get(reverse('api:event-list'), {'private_calendar': 'true', 'published': 'false'})
+        listed = self.client.get(reverse('api:event-list'), {'calendars': 'private', 'published': 'false'})
         self.assertEqual([event['id'] for event in listed.data['results']], [self.event.id])
 
     def test_the_bulk_add_fills_each_calendar_with_its_own_events(self):
-        mommy.make(Event, type='training', title='Committee', private_calendar=True)
+        mommy.make(Event, type='training', title='Committee', calendars='private')
         mommy.make(Event, type='training', title='Unlisted')
         manager = get_gcal_manager()
         manager.client = mock.Mock()

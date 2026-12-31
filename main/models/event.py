@@ -177,9 +177,10 @@ class Event(BaseModel):
             'Only publish events the public should see.'
         )
     )
-    # On the private calendar. A published event is on the public calendar and the private one.
-    # The database keeps the default too, so the previous build can still add events during a release.
-    private_calendar = models.BooleanField(default=False, db_default=False)
+    CALENDAR_CHOICES = (('none', 'None'), ('private', 'Private'), ('public', 'Private and public'))
+    # The Google calendars the event is on. The database keeps the default too, so the previous build can still
+    # add events during a release.
+    calendars = models.CharField(choices=CALENDAR_CHOICES, max_length=7, default='none', db_default='none')
     gcal_id = models.CharField(max_length=255, blank=True, null=True)  # deprecated: we are switching to gcal event IDs derived from our own event IDs
     gcal_id_private = models.CharField(max_length=255, blank=True, null=True)  # deprecated: we are switching to gcal event IDs derived from our own event IDs
     history = HistoricalRecords(m2m_fields=[notifications_made])
@@ -189,8 +190,8 @@ class Event(BaseModel):
             self.start_at = timezone.now()
         if not self.finish_at:
             self.finish_at = self.start_at
-        if self.published:
-            self.private_calendar = True
+        # TODO: drop the published column once no running build reads it; calendars replaces it.
+        self.published = self.calendars == 'public'
         if self.type == 'operation' and self.status == 'resolved':
             try:
                 old = Event.objects.get(pk=self.pk)
@@ -204,20 +205,6 @@ class Event(BaseModel):
 
     def __str__(self):
         return self.title
-
-    CALENDAR_CHOICES = (('none', 'None'), ('private', 'Private'), ('public', 'Private and public'))
-
-    @property
-    def calendars(self):
-        """The CALENDAR_CHOICES key for the calendars this event is on."""
-        return 'public' if self.published else 'private' if self.private_calendar else 'none'
-
-    @calendars.setter
-    def calendars(self, choice):
-        self.published, self.private_calendar = choice == 'public', choice != 'none'
-
-    def get_calendars_display(self):
-        return dict(self.CALENDAR_CHOICES)[self.calendars]
 
     @property
     def point(self):

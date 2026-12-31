@@ -230,12 +230,12 @@ class EventListSerializer(serializers.HyperlinkedModelSerializer):
     class Meta:
         model = Event
         fields = ('id', 'title', 'type', 'tags', 'leaders', 'description', 'location',
-                  'lat', 'lon', 'start_at', 'finish_at', 'all_day', 'published', 'private_calendar',)
+                  'lat', 'lon', 'start_at', 'finish_at', 'all_day', 'published', 'calendars',)
 
     def validate(self, data):
         # A client that sends only Published puts the event on both calendars or takes it off both.
         if 'published' in data:
-            data.setdefault('private_calendar', data['published'])
+            data.setdefault('calendars', 'public' if data['published'] else 'none')
         return data
 
 

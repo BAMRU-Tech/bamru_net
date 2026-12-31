@@ -589,8 +589,8 @@ class ReportCacheTestCase(ActivityTestCase):
         ('main/serializers.py', 'return super().update(instance, validated_data)'),
         ('main/views/api_views.py', 'data.update(parents_query_dict)'),
         ('main/views/auth_views.py', 'users.update([e.member for e in emails])'),
-        ('main/migrations/0054_event_private_calendar.py',
-         "apps.get_model('main', 'Event').objects.filter(published=True).update(private_calendar=True)"),
+        ('main/migrations/0054_event_calendars.py',
+         "apps.get_model('main', 'Event').objects.filter(published=True).update(calendars='public')"),
     }
 
     def test_no_code_of_the_site_writes_past_save(self):
