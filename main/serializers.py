@@ -622,7 +622,7 @@ class CalloutLogSerializer(serializers.ModelSerializer):
         key = attrs.get('key')
 
         if key and CalloutLog.objects.filter(member=user, event=event, message=message, key=key).exists():
-            raise ValidationError({"detail": "duplicate log message."})
+            raise serializers.ValidationError({"detail": "duplicate log message."})
         return attrs
 
 
