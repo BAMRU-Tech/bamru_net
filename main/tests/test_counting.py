@@ -686,7 +686,7 @@ class EventsAttendedTestCase(ActivityTestCase):
         # Published puts an event on the calendars; the time logged on one that is not counts the same.
         self.make_event('operation', when(2024, 1, 10), attended=[self.member])
         unpublished = self.make_event('operation', when(2024, 2, 10), attended=[self.member, self.other])
-        Event.objects.exclude(pk=unpublished.pk).update(published=True)
+        Event.objects.exclude(pk=unpublished.pk).update(calendars='public')
         self.assertEqual(self.events(), (2, 2))
         self.assertEqual(self.years()['2024'].days['operation'], 2)
         self.assertEqual(member_latest(self.member, NOW)[0]['event'], unpublished)

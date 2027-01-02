@@ -226,6 +226,8 @@ class PeriodSerializer(serializers.HyperlinkedModelSerializer):
 
 class EventListSerializer(serializers.HyperlinkedModelSerializer):
     tags = serializers.SlugRelatedField(many=True, read_only=True, slug_field='name')
+    # TODO: make this read-only once no client writes Published.
+    published = serializers.BooleanField(required=False)
 
     class Meta:
         model = Event
@@ -235,7 +237,7 @@ class EventListSerializer(serializers.HyperlinkedModelSerializer):
     def validate(self, data):
         # A client that sends only Published puts the event on both calendars or takes it off both.
         if 'published' in data:
-            data.setdefault('calendars', 'public' if data['published'] else 'none')
+            data.setdefault('calendars', 'public' if data.pop('published') else 'none')
         return data
 
 

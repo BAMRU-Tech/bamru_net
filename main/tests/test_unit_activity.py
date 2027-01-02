@@ -319,7 +319,7 @@ class UnitActivityTestCase(ActivityTestCase):
     def test_events_count_whether_published_or_not(self):
         self.paging_began()        # pages recorded, and carrying reply templates, from the usual days
         on_calendar = self.make_event('training', when(2024, 3, 4), attended=[self.member])
-        on_calendar.published = True
+        on_calendar.calendars = 'public'
         on_calendar.save()
         self.make_event('training', when(2024, 3, 5), attended=[self.member, self.other])
         self.make_event('operation', when(2024, 3, 6), no_time=[self.member])           # no page: a heads-up only

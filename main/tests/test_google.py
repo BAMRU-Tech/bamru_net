@@ -134,7 +134,7 @@ class CalendarTestCase(GoogleTestCase):
     def test_the_api_puts_an_event_on_each_calendar(self):
         self.client.force_login(mommy.make(Member, status=status('TM')))
         url = reverse('api:event-detail', args=[self.event.id])
-        Event.objects.filter(id=self.event.id).update(published=False, calendars='none')
+        Event.objects.filter(id=self.event.id).update(calendars='none')
 
         def patch(**sent):
             return self.client.patch(url, sent, content_type='application/json').data
