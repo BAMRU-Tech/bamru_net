@@ -1,0 +1,5 @@
+organization,roles,first_name,last_name,mobile_phone,home_phone,work_phone,other_phone,home_address,work_address,other_address,email,ham,v9
+BAMRU,UL TM,Ann,Alder,650-555-0101,650-555-0102,,,"1 Example Way, Apt 2, Exampleton, CA 94000",,,ann@example.com,K6AAA,V9-001
+BAMRU,SEC FM,Bea,Birch,650-555-0104,,,,,"2 Sample Street, Sampleville, CA 94001",,,,
+BAMRU,T,Cal,Cedar,650-555-0105,,,,,,,,,
+BAMRU,R,Fay,Fir,,,,,,,,,,

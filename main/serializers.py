@@ -4,9 +4,11 @@ from .models import *
 from .tasks import message_send, set_do
 from django.core.exceptions import ObjectDoesNotExist
 from django.core.files.base import ContentFile
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db.models import Count
 from django.urls import reverse
 from django.utils import timezone
+from dynamic_preferences.registries import global_preferences_registry
 from rest_framework import exceptions, serializers
 from rest_framework.validators import UniqueTogetherValidator
 from collections import defaultdict
@@ -15,7 +17,10 @@ from django_q.tasks import async_task
 
 import collections
 import dataclasses
+import io
 import jinja2
+import os
+from PIL import Image
 
 import logging
 logger = logging.getLogger(__name__)
@@ -220,10 +225,20 @@ class PeriodSerializer(serializers.HyperlinkedModelSerializer):
 
 
 class EventListSerializer(serializers.HyperlinkedModelSerializer):
+    tags = serializers.SlugRelatedField(many=True, read_only=True, slug_field='name')
+    # TODO: make this read-only once no client writes Published.
+    published = serializers.BooleanField(required=False)
+
     class Meta:
         model = Event
-        fields = ('id', 'title', 'type', 'leaders', 'description', 'location',
-                  'lat', 'lon', 'start_at', 'finish_at', 'all_day', 'published',)
+        fields = ('id', 'title', 'type', 'tags', 'leaders', 'description', 'location',
+                  'lat', 'lon', 'start_at', 'finish_at', 'all_day', 'published', 'calendars',)
+
+    def validate(self, data):
+        # A client that sends only Published puts the event on both calendars or takes it off both.
+        if 'published' in data:
+            data.setdefault('calendars', 'public' if data.pop('published') else 'none')
+        return data
 
 
 class EventDetailSerializer(EventListSerializer):
@@ -250,8 +265,15 @@ class PeriodParticipantSerializer(serializers.ModelSerializer):
         was_ahc = self.instance is not None and self.instance.ahc
         instance = super().save(**kwargs)
         if instance.ahc and not was_ahc:
-            logger.info('Calling set_do {}'.format(instance.member.pk))
-            async_task(set_do, instance.member.pk, True)
+            # Only a recent event's AHC becomes DO: ticking AHC while tidying an old roster shouldn't.
+            days = global_preferences_registry.manager()['general__ahc_do_days']
+            event = instance.period.event
+            if event.finish_at >= timezone.now() - datetime.timedelta(days=days):
+                logger.info('Calling set_do {}'.format(instance.member.pk))
+                async_task(set_do, instance.member.pk, True)
+            else:
+                logger.info('Not calling set_do {}: event {} ended more than {} days ago'.format(
+                    instance.member.pk, event.pk, days))
         return instance
 
 
@@ -369,6 +391,17 @@ class MemberPhotoSerializer(BaseFileSerializer):
         fields = ('id', 'file', 'member', 'position', 'created_at', 'updated_at', 'name', 'extension', 'size', 'content_type', 'original_url', 'medium_url', 'thumbnail_url', 'gallery_thumb_url')
 
     file = serializers.ImageField(write_only=True)
+
+    def validate_file(self, upload):
+        """Store an HEIC photo as a JPEG, which every browser can show."""
+        upload.seek(0)
+        image = Image.open(upload)
+        if image.format != 'HEIF':
+            upload.seek(0)
+            return upload
+        jpeg = io.BytesIO()
+        image.convert('RGB').save(jpeg, 'JPEG', quality=90)
+        return SimpleUploadedFile(os.path.splitext(upload.name)[0] + '.jpg', jpeg.getvalue(), 'image/jpeg')
 
     original_url = serializers.SerializerMethodField()
     medium_url = serializers.SerializerMethodField()
@@ -597,7 +630,7 @@ class CalloutLogSerializer(serializers.ModelSerializer):
         key = attrs.get('key')
 
         if key and CalloutLog.objects.filter(member=user, event=event, message=message, key=key).exists():
-            raise ValidationError({"detail": "duplicate log message."})
+            raise serializers.ValidationError({"detail": "duplicate log message."})
         return attrs
 
 

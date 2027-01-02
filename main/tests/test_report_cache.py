@@ -561,8 +561,8 @@ class ReportCacheTestCase(ActivityTestCase):
     # the common ways of making one, in the site's code and its migrations, so that the next person finds out
     # (docs/activity-reports.md); not a proof: a queryset's update or bulk_update, a save of chosen fields, SQL
     # through a cursor or a migration's RunSQL, loaddata and a raw save. The lines it lets pass are the updates of
-    # sets and dicts, the Google APIs' updates, the cache's own read, and the member page's time limit for its Last
-    # table, as they are today.
+    # sets and dicts, the Google APIs' updates, the cache's own read, the member page's time limit for its Last
+    # table, and a migration's fill of a column that no report reads, as they are today.
     KNOWN = {
         ('main/lib/admin.py', 'return self.directory.users().update('),
         ('main/lib/gcal.py', 'event = self.client.events().update('),
@@ -589,6 +589,8 @@ class ReportCacheTestCase(ActivityTestCase):
         ('main/serializers.py', 'return super().update(instance, validated_data)'),
         ('main/views/api_views.py', 'data.update(parents_query_dict)'),
         ('main/views/auth_views.py', 'users.update([e.member for e in emails])'),
+        ('main/migrations/0054_event_calendars.py',
+         "apps.get_model('main', 'Event').objects.filter(published=True).update(calendars='public')"),
     }
 
     def test_no_code_of_the_site_writes_past_save(self):

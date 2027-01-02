@@ -162,9 +162,13 @@ class EventFilter(filters.FilterSet):
     start_at_iso = filters.IsoDateTimeFromToRangeFilter(field_name='start_at')
     finish_at_iso = filters.IsoDateTimeFromToRangeFilter(field_name='finish_at')
     is_operation = filters.BooleanFilter(label='Is Operation', method='filter_is_operation')
+    published = filters.BooleanFilter(label='Published', method='filter_published')
     class Meta:
         model = Event
-        fields = ('type', 'start_at', 'finish_at', 'published',)
+        fields = ('type', 'start_at', 'finish_at', 'calendars',)
+
+    def filter_published(self, queryset, name, value):
+        return queryset.filter(calendars='public') if value else queryset.exclude(calendars='public')
 
     def filter_is_operation(self, queryset, name, value):
         if value:
@@ -176,7 +180,7 @@ class EventFilter(filters.FilterSet):
 
 class EventViewSet(BaseViewSet):
     def get_queryset(self):
-        qs = Event.objects.all().order_by('-start_at')
+        qs = Event.objects.all().order_by('-start_at').prefetch_related('tags')
         if getattr(self, 'action', None) != 'list':
             # fetch data used by EventDetailSerializer
             qs = qs.prefetch_related(

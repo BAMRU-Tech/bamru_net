@@ -1,2 +1,3 @@
+# The site's packages, then what only the tests need. scripts/compile_requirements.sh generates both files.
 -r prod.txt
-model-mommy==1.6.0
+-r test-only.txt

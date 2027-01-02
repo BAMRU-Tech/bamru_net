@@ -1,0 +1,11 @@
+# Coverage shows reviewers which lines the tests run. It never fails a build.
+[run]
+branch = True
+# The tests run on two processes, each of which writes its own data file (`coverage combine` joins them), and
+# the browser tests' server runs in a thread.
+concurrency = multiprocessing, thread
+source = main, bamru_net
+omit = */migrations/*, */tests/*
+
+[report]
+skip_empty = True

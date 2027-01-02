@@ -38,6 +38,21 @@ class OperationTypesAvailable(BasePositionModel):
     def __str__(self):
         return self.name
 
+class EventTagsAvailable(BasePositionModel):
+    """A tag an admin offers for events, such as a kind of training."""
+    name = models.CharField(max_length=255, unique=True)
+    note = models.CharField(max_length=255, blank=True, help_text='What the tag means. Shown beside the tag.')
+    active = models.BooleanField(
+        default=True,
+        help_text='Only an active tag is offered for new events. Events that carry an inactive tag keep it.')
+
+    class Meta(BasePositionModel.Meta):
+        ordering = ['position', 'name']
+
+    def __str__(self):
+        return self.name
+
+
 def _username_pattern(usernames):
     """What reads leaders texts for these usernames, [(username, id)]:
     ({username, lower case and single-spaced: id}, a pattern that matches any
@@ -143,6 +158,7 @@ class Event(BaseModel):
     additional_radio_channels = models.ManyToManyField(RadioChannelsAvailable, blank=True)
     handling_unit = models.CharField(max_length=255, blank=True, null=True)
     notifications_made = models.ManyToManyField(EventNotificationsAvailable, blank=True)
+    tags = models.ManyToManyField(EventTagsAvailable, blank=True, through='EventTag')
     status = models.CharField(
         choices=STATUS_TYPES, max_length=255,
         blank=True, null=True)
@@ -153,9 +169,10 @@ class Event(BaseModel):
         default=False,
         help_text='All Day events do not have a start or end time.')
     created_by = models.ForeignKey(Member, null=True, on_delete=models.SET_NULL)
-    published = models.BooleanField(
-        default=False,
-        help_text='Published events are viewable on the public and private calendar.')
+    CALENDAR_CHOICES = (('none', 'None'), ('private', 'Private'), ('public', 'Private and public'))
+    # The Google calendars the event is on. The database keeps the default too, so the previous build can still
+    # add events during a release.
+    calendars = models.CharField(choices=CALENDAR_CHOICES, max_length=7, default='none', db_default='none')
     gcal_id = models.CharField(max_length=255, blank=True, null=True)  # deprecated: we are switching to gcal event IDs derived from our own event IDs
     gcal_id_private = models.CharField(max_length=255, blank=True, null=True)  # deprecated: we are switching to gcal event IDs derived from our own event IDs
     history = HistoricalRecords(m2m_fields=[notifications_made])
@@ -173,16 +190,26 @@ class Event(BaseModel):
             else:
                 if old.status == 'active':
                     self.finish_at = timezone.now()
-        if self.location_address:  # TODO FIXME: temp workaround for 1.18.0 bug
-            if not self.lat:
-                self.lat = '1'
-            if not self.lon:
-                self.lon = '1'
         super(Event, self).save(*args, **kwargs)
         self.add_period(True)
 
     def __str__(self):
         return self.title
+
+    @property
+    def published(self):
+        """On the public calendar."""
+        return self.calendars == 'public'
+
+    @property
+    def point(self):
+        """The event's (lat, lon) in degrees, or None without both as numbers on the globe."""
+        try:
+            lat, lon = float(self.lat), float(self.lon)
+        except (TypeError, ValueError):
+            return None
+        # A comparison with nan is false, so nan is refused here too.
+        return (lat, lon) if abs(lat) <= 90 and abs(lon) <= 180 else None
 
     def add_period(self, only_if_empty=False):
         q = self.period_set.all().aggregate(models.Max('position'))
@@ -219,6 +246,19 @@ class Event(BaseModel):
             logistics_spreadsheet = LogisticsSpreadsheet(event=self)
             logistics_spreadsheet.save()
         return self.logistics_spreadsheet
+
+
+class EventTag(models.Model):
+    """One tag on one event. A tag that any event carries cannot be deleted."""
+    event = models.ForeignKey(Event, on_delete=models.CASCADE)
+    tag = models.ForeignKey(EventTagsAvailable, on_delete=models.PROTECT)
+
+    class Meta:
+        verbose_name = 'tagged event'
+        constraints = [models.UniqueConstraint(fields=['event', 'tag'], name='each_tag_once_per_event')]
+
+    def __str__(self):
+        return str(self.event)
 
 
 class PeriodManager(models.Manager):

@@ -105,12 +105,15 @@ class GcalManager:
         if bamru_event.gcal_id or bamru_event.gcal_id_private:
             self._delete_legacy_for_event(bamru_event, save)
 
-        if bamru_event.published:
+        if bamru_event.calendars == 'public':
             self._insert_or_update(self.calendar_id, build_gcal_event(bamru_event, False))
-            if self.calendar_id_private:
-                self._insert_or_update(self.calendar_id_private, build_gcal_event(bamru_event, True))
         else:
-            self.delete_for_event(bamru_event)
+            self._delete_public(bamru_event)
+        if self.calendar_id_private:
+            if bamru_event.calendars != 'none':
+                self._insert_or_update(self.calendar_id_private, build_gcal_event(bamru_event, True))
+            else:
+                self._delete_private(bamru_event)
 
     def _delete_legacy_for_event(self, bamru_event, save=True):
         if bamru_event.gcal_id:
@@ -138,7 +141,11 @@ class GcalManager:
 
     def delete_for_event(self, bamru_event):
         self._delete_legacy_for_event(bamru_event, True)
+        self._delete_public(bamru_event)
+        if self.calendar_id_private:
+            self._delete_private(bamru_event)
 
+    def _delete_public(self, bamru_event):
         try:
             self.client.events().delete(
                 calendarId=self.calendar_id,
@@ -147,15 +154,15 @@ class GcalManager:
         except (googleapiclient.errors.HttpError, GoogleAuthError) as e:
             logger.error("Gcal delete error " + str(e))
 
-        if self.calendar_id_private:
-            try:
-                self.client.events().delete(
-                    calendarId=self.calendar_id_private,
-                    eventId=gcal_event_id(bamru_event),
-                ).execute()
-            except (googleapiclient.errors.HttpError, GoogleAuthError) as e:
-                logger.error("Gcal private delete error " + str(e))
-            bamru_event.gcal_id_private = None
+    def _delete_private(self, bamru_event):
+        try:
+            self.client.events().delete(
+                calendarId=self.calendar_id_private,
+                eventId=gcal_event_id(bamru_event),
+            ).execute()
+        except (googleapiclient.errors.HttpError, GoogleAuthError) as e:
+            logger.error("Gcal private delete error " + str(e))
+        bamru_event.gcal_id_private = None
 
 
     def clear_public(self):
@@ -224,7 +231,7 @@ class GcalManager:
 
             print("building batch request")
             for event in batch:
-                if event.published:
+                if event.calendars == 'public' or (include_private and event.calendars == 'private'):
                     batch_insert.add(
                         self.client.events().insert(
                             calendarId=calendar_id,
