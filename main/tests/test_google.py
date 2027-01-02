@@ -166,7 +166,7 @@ class CalendarTestCase(GoogleTestCase):
         self.client.force_login(member)
         data = {'title': 'Rope practice', 'type': 'training', 'location': 'Example Park', 'leaders': 'Pat',
                 'start_at_0': '2026-12-12', 'start_at_1': '09:00', 'finish_at_0': '2026-12-12',
-                'finish_at_1': '15:00', 'published': 'on'}
+                'finish_at_1': '15:00', 'calendars': 'public'}
         self.assertEqual(self.client.post(reverse('event_add'), data).status_code, 302)
         self.assertEqual([sent['summary'] for method, address, sent in self.google.calls],
                          ['Rope practice', 'Rope practice'])

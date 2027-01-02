@@ -213,12 +213,6 @@ class EventForm(ModelForm):
 
     point_warning = None
 
-    def clean_calendars(self):
-        # An edit page opened before the choice existed posts its Published checkbox in place of the choice.
-        if 'calendars' not in self.data:
-            return 'public' if self.data.get('published') else 'none'
-        return self.cleaned_data['calendars'] or 'none'
-
     def save(self, commit=True):
         if 'lat_lon' in self.changed_data:
             self.instance.lat, self.instance.lon = self.cleaned_data['lat_lon'] or (None, None)
