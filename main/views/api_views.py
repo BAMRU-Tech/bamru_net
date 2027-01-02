@@ -164,7 +164,7 @@ class EventFilter(filters.FilterSet):
     is_operation = filters.BooleanFilter(label='Is Operation', method='filter_is_operation')
     class Meta:
         model = Event
-        fields = ('type', 'start_at', 'finish_at', 'published',)
+        fields = ('type', 'start_at', 'finish_at', 'published', 'calendars',)
 
     def filter_is_operation(self, queryset, name, value):
         if value:

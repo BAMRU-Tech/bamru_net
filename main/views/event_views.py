@@ -137,12 +137,17 @@ class EventForm(ModelForm):
     tags = TagChoiceField(queryset=EventTagsAvailable.objects.none(), required=False,
                           widget=forms.CheckboxSelectMultiple)
 
+    calendars = forms.ChoiceField(
+        choices=Event.CALENDAR_CHOICES, initial='none', required=False,
+        help_text='Private: the calendar members subscribe to, with the private location and description. '
+                  'Public: anyone can see the event, its location, description, and leaders.')
+
     class Meta:
         model = Event
         fields = ['title', 'description', 'description_private', 'type', 'tags',
                   'location', 'location_private', 'lat_lon', 'leaders',
                   'start_at', 'finish_at',
-                  'all_day', 'published',
+                  'all_day', 'calendars',
                   ]
         field_classes = {
             'start_at': forms.SplitDateTimeField,

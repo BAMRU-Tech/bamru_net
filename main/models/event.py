@@ -170,13 +170,17 @@ class Event(BaseModel):
         help_text='All Day events do not have a start or end time.')
     created_by = models.ForeignKey(Member, null=True, on_delete=models.SET_NULL)
     published = models.BooleanField(
-        default=False,
+        default=False, db_default=False,
         help_text=(
             'Published events appear on the public website and the public calendar, '
             'as well as the team calendar. '
             'Only publish events the public should see.'
         )
     )
+    CALENDAR_CHOICES = (('none', 'None'), ('private', 'Private'), ('public', 'Private and public'))
+    # The Google calendars the event is on. The database keeps the default too, so the previous build can still
+    # add events during a release.
+    calendars = models.CharField(choices=CALENDAR_CHOICES, max_length=7, default='none', db_default='none')
     gcal_id = models.CharField(max_length=255, blank=True, null=True)  # deprecated: we are switching to gcal event IDs derived from our own event IDs
     gcal_id_private = models.CharField(max_length=255, blank=True, null=True)  # deprecated: we are switching to gcal event IDs derived from our own event IDs
     history = HistoricalRecords(m2m_fields=[notifications_made])
@@ -186,6 +190,8 @@ class Event(BaseModel):
             self.start_at = timezone.now()
         if not self.finish_at:
             self.finish_at = self.start_at
+        # TODO: drop the published column once no running build reads it; calendars replaces it.
+        self.published = self.calendars == 'public'
         if self.type == 'operation' and self.status == 'resolved':
             try:
                 old = Event.objects.get(pk=self.pk)
