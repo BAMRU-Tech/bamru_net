@@ -1,5 +1,6 @@
 from django import forms
 from django.contrib.auth.decorators import login_required
+from django.core.exceptions import PermissionDenied
 from rules.contrib.views import PermissionRequiredMixin
 from django.forms.models import modelform_factory
 from django.forms import widgets
